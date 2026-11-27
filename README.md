@@ -6,7 +6,7 @@ A client-side mod for **Minecraft Java Edition 26.1.2** and Fabric. jonesmod dis
 
 1. Install Fabric Loader 0.19.5 or later for Minecraft 26.1.2 and Fabric API 0.155.3+26.1.2 or a compatible 26.1.2 release.
 2. Build with JDK 25 using `./gradlew build` on Linux/macOS or `gradlew.bat build` on Windows. Put the binary jonesmod JAR from `build/libs/` and Fabric API in the client instance's `mods/` folder.
-3. Join a world and press **K** or run `/jonesmod spotify` to open Spotify settings. Paste the deployed HTTPS URL in **Backend URL** and click **Save**. Everyone using the feature needs the same backend URL. You can rebind the key under **Options > Controls > Key Binds**.
+3. Join a world and run `/jonesmod` to open Spotify settings. Paste the deployed HTTPS URL in **Backend URL** and click **Save**. Everyone using the feature needs the same backend URL.
 4. Join a multiplayer server using your signed-in Java Edition account. Players can view nearby shared activity without linking Spotify. To share, open settings, select **Connect**, approve the Spotify prompt in your browser, then return to Minecraft, select **Check status**, and turn **Sharing** on. Changing the backend address turns sharing off until you opt in again.
 
 | Command suffix after `/jonesmod spotify` | Action |

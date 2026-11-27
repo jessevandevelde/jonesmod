@@ -1,5 +1,6 @@
 package dev.jesse.jonesmod;
 
+import com.mojang.brigadier.Command;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import dev.jesse.jonesmod.activity.ActivitySync;
 import dev.jesse.jonesmod.activity.NearbyPlayers;
@@ -24,11 +25,11 @@ final class SpotifyCommands {
 
     static void register(SpotifyConfig config, ActivitySync activity, Consumer<Screen> openScreen) {
         ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) -> {
-            var spotify = literal("spotify")
-                .executes(context -> {
-                    openScreen.accept(new SpotifySettingsScreen(config, activity));
-                    return 1;
-                });
+            Command<FabricClientCommandSource> openSettings = context -> {
+                openScreen.accept(new SpotifySettingsScreen(config, activity));
+                return 1;
+            };
+            var spotify = literal("spotify").executes(openSettings);
 
             spotify.then(literal("enable").executes(context -> {
                 var source = context.getSource();
@@ -67,7 +68,7 @@ final class SpotifyCommands {
             spotify.then(literal("track").then(argument("player", StringArgumentType.word()).executes(context ->
                 showTrack(context.getSource(), activity, StringArgumentType.getString(context, "player")))));
 
-            dispatcher.register(literal("jonesmod").then(spotify));
+            dispatcher.register(literal("jonesmod").executes(openSettings).then(spotify));
         });
     }
 
