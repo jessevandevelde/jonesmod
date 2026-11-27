@@ -1,0 +1,53 @@
+# jonesmod
+
+A client-side mod for **Minecraft Java Edition 26.1.2** and Fabric. jonesmod displays opt-in Spotify activity above the existing nametags of nearby players. The widget includes square artwork, a title and an artist over a compact translucent background. It billboards toward the camera, respects the vanilla nametag, and disappears beyond 16 blocks or behind blocks.
+
+## Install and use
+
+1. Install Fabric Loader 0.19.5 or later for Minecraft 26.1.2 and Fabric API 0.155.3+26.1.2 or a compatible 26.1.2 release.
+2. Build with JDK 25 using `./gradlew build` on Linux/macOS or `gradlew.bat build` on Windows. Put the binary jonesmod JAR from `build/libs/` and Fabric API in the client instance's `mods/` folder.
+3. Join a world and press **K** or run `/jonesmod spotify` to open Spotify settings. Paste the deployed HTTPS URL in **Backend URL** and click **Save**. Everyone using the feature needs the same backend URL. You can rebind the key under **Options > Controls > Key Binds**.
+4. Join a multiplayer server using your signed-in Java Edition account. Players can view nearby shared activity without linking Spotify. To share, open settings, select **Connect**, approve the Spotify prompt in your browser, then return to Minecraft, select **Check status**, and turn **Sharing** on. Changing the backend address turns sharing off until you opt in again.
+
+| Command suffix after `/jonesmod spotify` | Action |
+| --- | --- |
+| `enable` / `disable` | Toggle the integration. Disabling also stops publishing while the integration is disabled. |
+| `share on` / `share off` | Control whether your own listening activity is published. Sharing starts off. |
+| `connect` | Get a Spotify sign-in link or reconnect after expiration. |
+| `disconnect` | Delete Spotify credentials and active listening activity from the backend. |
+| `track <player>` | Show the full title and artist with a clickable link to the track on Spotify. |
+
+Use the same server address as other players. jonesmod runs entirely on the client and uses each player's authenticated Java Edition UUID. Servers that replace authenticated UUIDs with offline-mode UUIDs cannot display those players' activity. Authenticated users on a trusted online-mode proxy that forwards the original UUID can use it. Realms and LAN sessions without a server entry are outside the current integration.
+
+## Deploy the PHP backend
+
+Use PHP 8.2+, MySQL 8.0+, HTTPS, and the PHP extensions cURL, PDO MySQL, Sodium, mbstring and ctype. The host must allow outbound HTTPS to `sessionserver.mojang.com`, `accounts.spotify.com` and `api.spotify.com`. The PHP application runs on demand under the host's regular web server.
+
+1. Create a MySQL database and a dedicated DB user. Import [the schema](backend/database/schema.sql) using phpMyAdmin or the MySQL CLI. The runtime user needs SELECT, INSERT, UPDATE and DELETE on that database.
+2. Upload `backend/`. Point the HTTPS domain or subdomain's document root at **`backend/public/`**. On Apache, enable `mod_rewrite` and per-directory rewrite overrides so `public/.htaccess` routes `/v1/*` and preserves the `Authorization` header. On another web server, route `/v1/*` to `index.php` and forward that header.
+3. Copy `backend/.env.example` to `backend/.env`. Set the exact HTTPS `APP_URL` including the base path if deployed under one, plus the database and Spotify application settings. Generate the encryption key with `php -r "echo base64_encode(random_bytes(32)), PHP_EOL;"`. Store `.env` outside the public web directory and restrict access to your account/PHP worker. Keep a secure backup of the encryption key. Replacing it requires existing Spotify users to disconnect and reauthorize.
+4. For shared hosting with a fixed document root, put the private backend files outside `public_html`. Copy only `index.php` and `.htaccess` from `backend/public/` into the public directory and set the PHP worker's `JONESMOD_BACKEND_ROOT` to the absolute path of the private backend. If the host cannot supply that environment variable, set the absolute private path in the deployed `index.php` at the `$backendRoot` assignment.
+5. Add a recurring cleanup job in the hosting control panel. For example, run `/usr/bin/php /home/account/jonesmod/backend/bin/cleanup.php` every minute. The backend also filters expired records on reads and occasionally cleans them on requests, so the visual expiration works with or without cron.
+
+Use HTTPS end to end when supported by your hosting provider. Avoid retaining authorization headers, request bodies, or the OAuth callback query string in HTTP logs. Keep PHP error display disabled in production. See the [API reference](backend/API.md).
+
+### Spotify application settings and limits
+
+- In the [Spotify Developer Dashboard](https://developer.spotify.com/dashboard), create a Web API app and register the exact callback URL, such as `https://music.example.com/v1/spotify/callback`. Copy its client ID and secret into the private backend configuration. jonesmod uses [Authorization Code flow](https://developer.spotify.com/documentation/web-api/tutorials/code-flow) and requests only [`user-read-currently-playing`](https://developer.spotify.com/documentation/web-api/reference/get-the-users-currently-playing-track).
+- For a newly created app, Development Mode supports up to **five allowlisted Spotify users** and requires the app owner to maintain an active Spotify Premium subscription. In the dashboard, add each sharing user under **Users Management** before they connect. Spotify may accept authorization for a user outside the allowlist and return HTTP 403 for their playback requests. Extended Quota Mode requires separate Spotify approval and has organization and eligibility requirements. [Quota modes](https://developer.spotify.com/documentation/web-api/concepts/quota-modes)
+- Spotify can rate-limit a deployment or enforce a shared quota across a developer's Development Mode apps. The backend delays further requests after HTTP 429, honoring `Retry-After` where supplied. An expired or revoked Spotify grant must be connected again. [Quota updates](https://developer.spotify.com/blog/2026-07-23-web-api-quota-updates) · [Refresh token expiration](https://developer.spotify.com/blog/2026-06-18-refresh-token-expiration)
+- Check Spotify's Developer Policy before distributing or hosting this integration. Spotify prohibits creating games with its platform and the policy does not expressly address this metadata-only mod for an existing game. Spotify also requires visible attribution and a link with displayed content. The requested nametag omits the logo, and the track link is available through the separate chat command. Confirm with Spotify that this use and attribution placement are permitted before public deployment. [Developer Policy](https://developer.spotify.com/policy) · [Branding guidelines](https://developer.spotify.com/documentation/design)
+
+### Privacy and behavior
+
+The backend verifies the active Minecraft login with Mojang using a short-lived, single-use challenge and issues a separate jonesmod session token. The client's Minecraft access token goes to Mojang via Minecraft's session service. Spotify credentials stay server-side, and Spotify access and refresh tokens are encrypted in MySQL using Sodium.
+
+Shared status includes track ID, title, artist and artwork URL. Sharing applies while the integration and sharing are enabled and the client is in multiplayer. Names and song changes can take one Spotify polling interval plus one viewer polling interval to appear. The API limits upstream polls to one per sharing account per 12 seconds and the client checks nearby activity every five seconds. An activity can persist for up to 28 seconds after a failed heartbeat or abrupt exit. Artwork stays in a bounded in-memory texture cache and is downloaded directly from Spotify's artwork CDN.
+
+The API uses a hash of the server address entered by the player to scope exchange. Without a Minecraft server plugin, the backend cannot independently prove a viewer's multiplayer location or which players are nearby. Treat opt-in listening status as shareable with other authenticated jonesmod users who can determine the server scope and player UUID. The stock client limits lookups and widgets to nearby players. The backend keeps no user listening history, removes active listening data on disconnect, and expires shared track metadata after one hour. Server operators should publish a privacy notice describing their own logging and retention.
+
+## Check a deployment
+
+- Run Java's `build` task and run PHP syntax checks over `backend/`. On Linux/macOS use `find backend -name '*.php' -exec php -l {} \;`.
+- With two real Java accounts on the same server address and one connected, allowlisted Spotify user, enable sharing and start music. On the second client, check the default widget at close range, while behind a solid block, and beyond 16 blocks. Change tracks, pause Spotify, toggle sharing off, and disconnect.
+- Disable the second client's integration to verify it clears its widgets. Stop the PHP endpoint briefly to confirm stale activity expires. Try the API without a bearer token and with an expired OAuth state and confirm it returns an error without leaking secrets.

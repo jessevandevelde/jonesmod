@@ -1,0 +1,7 @@
+{
+  "required": true,
+  "package": "dev.jesse.jonesmod.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "client": ["EntityRendererMixin", "EntityRenderStateMixin"],
+  "injectors": {"defaultRequire": 1}
+}

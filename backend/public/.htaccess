@@ -1,0 +1,4 @@
+RewriteEngine On
+RewriteCond %{HTTP:Authorization} ^(.+)
+RewriteRule ^ - [E=HTTP_AUTHORIZATION:%1]
+RewriteRule ^v1(?:/|$) index.php [END]

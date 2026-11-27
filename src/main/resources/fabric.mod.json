@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "jonesmod",
+  "version": "${version}",
+  "name": "jonesmod",
+  "description": "Opt-in Spotify listening activity for nearby players.",
+  "environment": "client",
+  "entrypoints": {
+    "client": ["dev.jesse.jonesmod.JonesModClient"]
+  },
+  "mixins": ["jonesmod.mixins.json"],
+  "depends": {
+    "fabricloader": ">=0.19.5",
+    "fabric-api": ">=0.155.3",
+    "minecraft": "26.1.2",
+    "java": ">=25"
+  }
+}
