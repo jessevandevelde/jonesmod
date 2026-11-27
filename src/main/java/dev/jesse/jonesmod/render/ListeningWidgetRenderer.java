@@ -26,14 +26,14 @@ public final class ListeningWidgetRenderer {
     private final ArtworkCache artwork = new ArtworkCache();
 
     public void submit(Minecraft client, Track track, Vec3 attachment, PoseStack pose,
-                       SubmitNodeCollector collector, CameraRenderState camera, int nameOffset) {
+            SubmitNodeCollector collector, CameraRenderState camera, int nameOffset) {
         pose.pushPose();
         pose.translate(attachment.x, attachment.y + 0.5, attachment.z);
         pose.mulPose(camera.orientation);
         pose.scale(0.025f, -0.025f, 0.025f);
         pose.translate(0, nameOffset - 3, 0);
         pose.scale(0.68f, 0.68f, 0.68f);
-        pose.translate(-WIDTH / 2.0, -2.0 * HEIGHT, 0);
+        pose.translate(-WIDTH / 2.0, -1.5 * HEIGHT, 0);
 
         collector.order(0).submitCustomGeometry(pose, RenderTypes.debugQuads(), (matrix, buffer) -> {
             rectangle(matrix, buffer, 0, 2, WIDTH, HEIGHT - 2, 0, BACKGROUND);
@@ -45,8 +45,9 @@ public final class ListeningWidgetRenderer {
 
         var texture = artwork.get(client, track.artwork());
         if (texture == null) {
-            collector.order(1).submitCustomGeometry(pose, RenderTypes.debugQuads(), (matrix, buffer) ->
-                rectangle(matrix, buffer, PADDING, PADDING, PADDING + COVER, PADDING + COVER, 0.1f, 0xFF242424));
+            collector.order(1).submitCustomGeometry(pose, RenderTypes.debugQuads(),
+                    (matrix, buffer) -> rectangle(matrix, buffer, PADDING, PADDING, PADDING + COVER, PADDING + COVER,
+                            0.1f, 0xFF242424));
         } else {
             collector.order(1).submitCustomGeometry(pose, RenderTypes.text(texture), (matrix, buffer) -> {
                 float end = PADDING + COVER;
@@ -64,17 +65,17 @@ public final class ListeningWidgetRenderer {
     }
 
     private static void drawLine(Font font, SubmitNodeCollector collector, PoseStack pose, String text, int y,
-                                 int color) {
+            int color) {
         String displayed = font.width(text) <= TEXT_WIDTH
-            ? text
-            : font.plainSubstrByWidth(text, TEXT_WIDTH - font.width("\u2026")) + "\u2026";
+                ? text
+                : font.plainSubstrByWidth(text, TEXT_WIDTH - font.width("\u2026")) + "\u2026";
         collector.order(2).submitText(pose, PADDING + COVER + GAP, y,
-            Component.literal(displayed).getVisualOrderText(), false, Font.DisplayMode.NORMAL,
-            FULL_LIGHT, color, 0, 0);
+                Component.literal(displayed).getVisualOrderText(), false, Font.DisplayMode.NORMAL,
+                FULL_LIGHT, color, 0, 0);
     }
 
     private static void rectangle(PoseStack.Pose pose, VertexConsumer buffer, float left, float top, float right,
-                                  float bottom, float z, int color) {
+            float bottom, float z, int color) {
         buffer.addVertex(pose, left, top, z).setColor(color);
         buffer.addVertex(pose, left, bottom, z).setColor(color);
         buffer.addVertex(pose, right, bottom, z).setColor(color);

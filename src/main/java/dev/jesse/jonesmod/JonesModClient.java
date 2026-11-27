@@ -25,7 +25,7 @@ public final class JonesModClient implements ClientModInitializer {
                 Screen screen = requestedScreen;
                 requestedScreen = null;
                 if (client.player != null) {
-                    client.setScreen(screen);
+                    client.setScreenAndShow(screen);
                 }
             }
         });
