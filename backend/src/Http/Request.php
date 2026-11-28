@@ -8,6 +8,18 @@ use JsonException;
 
 final class Request
 {
+    public static function clientIp(): string
+    {
+        if (getenv('JONESMOD_TRUST_VERCEL_PROXY') === '1') {
+            $forwardedIp = $_SERVER['HTTP_X_VERCEL_FORWARDED_FOR'] ?? '';
+            if (filter_var($forwardedIp, FILTER_VALIDATE_IP) !== false) {
+                return $forwardedIp;
+            }
+        }
+
+        return $_SERVER['REMOTE_ADDR'] ?? 'unknown';
+    }
+
     public static function json(): array
     {
         $type = strtolower(trim(explode(';', $_SERVER['CONTENT_TYPE'] ?? '')[0]));

@@ -31,6 +31,16 @@ Use PHP 8.2+, MySQL 8.0+, HTTPS, and the PHP extensions cURL, PDO MySQL, Sodium,
 
 Use HTTPS end to end when supported by your hosting provider. Avoid retaining authorization headers, request bodies, or the OAuth callback query string in HTTP logs. Keep PHP error display disabled in production. See the [API reference](backend/API.md).
 
+### Deploy on Vercel
+
+1. Create a hosted MySQL 8 database reachable from Vercel. Import [the schema](backend/database/schema.sql) and create the restricted runtime user described above.
+2. Import the repository into Vercel with the repository root as the project root and **Container** as the framework preset. The root Dockerfile packages PHP 8.4 and FrankenPHP, and Caddy serves the API from `backend/public/`.
+3. In the Vercel project's production environment variables, set the values listed in [the configuration example](backend/.env.example). Use the hosted database hostname and port in `DB_DSN`, and set `APP_URL` to the stable production HTTPS URL. Set `DB_SSL_CA` to `/etc/ssl/certs/ca-certificates.crt` if the database uses a publicly trusted CA. For a provider-specific CA, add its public PEM certificate to the image outside the document root and set `DB_SSL_CA` to that file path. Set `JONESMOD_TRUST_VERCEL_PROXY=1` in Vercel to use its forwarded client IP for per-IP limits.
+4. Register the production `/v1/spotify/callback` URL in Spotify. Make the production API reachable from Minecraft and Spotify, then deploy. Requests also handle expiry cleanup, so this setup can run without a scheduled job.
+5. Send `POST /v1/minecraft/challenge` with the JSON body `{}`. A successful deployment returns HTTP 200 and a challenge. Finish by connecting Spotify from Minecraft and testing with two nearby players as described below.
+
+See the [Vercel PHP container guide](https://vercel.com/kb/guide/deploy-php-on-vercel-with-docker).
+
 ### Spotify application settings and limits
 
 - In the [Spotify Developer Dashboard](https://developer.spotify.com/dashboard), create a Web API app and register the exact callback URL, such as `https://music.example.com/v1/spotify/callback`. Copy its client ID and secret into the private backend configuration. jonesmod uses [Authorization Code flow](https://developer.spotify.com/documentation/web-api/tutorials/code-flow) and requests only [`user-read-currently-playing`](https://developer.spotify.com/documentation/web-api/reference/get-the-users-currently-playing-track).

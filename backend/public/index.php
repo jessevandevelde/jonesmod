@@ -12,6 +12,7 @@ use Jonesmod\Database\MinecraftSessions;
 use Jonesmod\Database\Queries;
 use Jonesmod\Database\SpotifyAccounts;
 use Jonesmod\Http\ApiError;
+use Jonesmod\Http\Request;
 use Jonesmod\Http\Upstream;
 use Jonesmod\Middleware\MinecraftAuth;
 use Jonesmod\Middleware\RateLimiter;
@@ -47,7 +48,7 @@ try {
     $store = new ActivityStore($db);
     $activity = new ActivityController($store, $accounts, new Playback($store, $spotify, $vault));
 
-    $ip = $_SERVER['REMOTE_ADDR'] ?? 'unknown';
+    $ip = Request::clientIp();
     $limits->check('ip:' . $ip, 240, 60);
     if (in_array($route, ['/v1/minecraft/challenge', '/v1/minecraft/verify', '/v1/spotify/callback'], true)) {
         $limits->check('auth:' . $ip, 30, 60);

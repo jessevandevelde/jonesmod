@@ -1,0 +1,10 @@
+.env
+.env.*
+**/.env
+**/.env.*
+.gradle/
+.gradle-user/
+build/
+run/
+/src/
+/gradle/

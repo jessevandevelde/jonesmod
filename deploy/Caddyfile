@@ -1,0 +1,10 @@
+{
+	admin off
+	auto_https off
+	frankenphp
+}
+
+:{$PORT:80} {
+	root * /app/backend/public
+	php_server
+}

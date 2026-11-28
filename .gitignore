@@ -9,3 +9,4 @@ run/
 !.env.example
 vendor/
 .gradle-user/
+.vercel/

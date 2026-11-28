@@ -29,11 +29,18 @@ final readonly class Config
 
     public function connect(): PDO
     {
-        return new PDO($this->get('DB_DSN'), $this->get('DB_USER'), $this->get('DB_PASSWORD'), [
+        $options = [
             PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
             PDO::ATTR_EMULATE_PREPARES => false,
             PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-        ]);
+        ];
+        $certificateAuthority = getenv('DB_SSL_CA');
+        if ($certificateAuthority !== false && $certificateAuthority !== '') {
+            $options[PDO::MYSQL_ATTR_SSL_CA] = $certificateAuthority;
+            $options[PDO::MYSQL_ATTR_SSL_VERIFY_SERVER_CERT] = true;
+        }
+
+        return new PDO($this->get('DB_DSN'), $this->get('DB_USER'), $this->get('DB_PASSWORD'), $options);
     }
 
     public function appUrl(): string

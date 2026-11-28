@@ -1,0 +1,10 @@
+**
+!Dockerfile
+!deploy/
+!deploy/Caddyfile
+!backend/
+!backend/bootstrap.php
+!backend/src/
+!backend/src/**
+!backend/public/
+!backend/public/index.php
