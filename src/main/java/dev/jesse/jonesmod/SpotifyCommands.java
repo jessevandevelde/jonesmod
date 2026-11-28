@@ -5,6 +5,7 @@ import com.mojang.brigadier.arguments.StringArgumentType;
 import dev.jesse.jonesmod.activity.ActivitySync;
 import dev.jesse.jonesmod.activity.NearbyPlayers;
 import dev.jesse.jonesmod.config.SpotifyConfig;
+import dev.jesse.jonesmod.dungeon.DungeonSecretSync;
 import dev.jesse.jonesmod.gui.SpotifySettingsScreen;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.fabric.api.client.command.v2.FabricClientCommandSource;
@@ -25,7 +26,7 @@ final class SpotifyCommands {
     }
 
     static void register(SpotifyConfig config, ActivitySync activity, Consumer<Screen> openScreen,
-                         Function<Screen, Screen> mapSettings) {
+                         Function<Screen, Screen> mapSettings, DungeonSecretSync dungeonSync) {
         ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) -> {
             Command<FabricClientCommandSource> openSettings = context -> {
                 openScreen.accept(new SpotifySettingsScreen(config, activity, mapSettings));
@@ -71,6 +72,7 @@ final class SpotifyCommands {
                 showTrack(context.getSource(), activity, StringArgumentType.getString(context, "player")))));
 
             dispatcher.register(literal("jonesmod").executes(openSettings).then(spotify)
+                .then(dungeonSync.command())
                 .then(literal("dungeonmap").executes(context -> {
                     openScreen.accept(mapSettings.apply(null));
                     return 1;

@@ -18,7 +18,8 @@ import java.util.function.IntFunction;
 
 public final class DungeonMapSettingsScreen extends Screen {
     private static final int ROW = 22;
-    private static final int PANEL_HEIGHT = 160;
+    private static final int PANEL_HEIGHT = 204;
+    private static final int SLIDER_SAVE_DELAY = 5;
 
     private final Screen parent;
     private final DungeonMapConfig config;
@@ -27,6 +28,9 @@ public final class DungeonMapSettingsScreen extends Screen {
     private boolean hideInBoss;
     private boolean markers;
     private boolean border;
+    private boolean roomNames;
+    private boolean extraInfo;
+    private boolean automaticSecretSync;
     private int size;
     private int opacity;
     private Position position;
@@ -36,6 +40,7 @@ public final class DungeonMapSettingsScreen extends Screen {
     private int controlWidth;
     private int previewSize;
     private boolean saveFailed;
+    private int saveDelay;
 
     public DungeonMapSettingsScreen(Screen parent, DungeonMapConfig config, DungeonMap dungeonMap) {
         super(Component.literal("Dungeon map"));
@@ -47,6 +52,9 @@ public final class DungeonMapSettingsScreen extends Screen {
         hideInBoss = settings.hideInBoss();
         markers = settings.markers();
         border = settings.border();
+        roomNames = settings.roomNames();
+        extraInfo = settings.extraInfo();
+        automaticSecretSync = settings.automaticSecretSync();
         size = settings.size();
         opacity = settings.opacity();
         position = settings.position();
@@ -69,13 +77,21 @@ public final class DungeonMapSettingsScreen extends Screen {
         toggle("Hide in boss", right, 20, controlWidth - half - 4, hideInBoss, value -> hideInBoss = value);
         toggle("Markers", left, 20 + ROW, half, markers, value -> markers = value);
         toggle("Border", right, 20 + ROW, controlWidth - half - 4, border, value -> border = value);
-        slider(20 + ROW * 2, Settings.MIN_SIZE, Settings.MAX_SIZE, size,
+        toggle("Room names", left, 20 + ROW * 2, half, roomNames,
+            value -> roomNames = value);
+        toggle("Extra info", right, 20 + ROW * 2, controlWidth - half - 4, extraInfo,
+            value -> extraInfo = value);
+        slider(20 + ROW * 3, Settings.MIN_SIZE, Settings.MAX_SIZE, size,
             value -> "Map size: " + value + " px", value -> size = value);
-        slider(20 + ROW * 3, 0, 100, opacity, value -> "Background: " + value + "%", value -> opacity = value);
-        button("Move on HUD", left, 20 + ROW * 4, controlWidth,
-            () -> minecraft.setScreen(new DungeonMapPositionScreen(this, dungeonMap, draft(), value -> position = value)));
-        button("Cancel", left, 20 + ROW * 5, half, this::onClose);
-        button("Save", right, 20 + ROW * 5, controlWidth - half - 4, this::save);
+        slider(20 + ROW * 4, 0, 100, opacity, value -> "Background: " + value + "%", value -> opacity = value);
+        button("Move on HUD", left, 20 + ROW * 5, controlWidth,
+            () -> minecraft.setScreen(new DungeonMapPositionScreen(this, dungeonMap, draft(), value -> {
+                position = value;
+                save();
+            })));
+        toggle("Auto-sync dungeon secrets", left, 20 + ROW * 6, controlWidth, automaticSecretSync,
+            value -> automaticSecretSync = value);
+        button("Done", left, 20 + ROW * 7, controlWidth, this::onClose);
     }
 
     @Override
@@ -87,8 +103,9 @@ public final class DungeonMapSettingsScreen extends Screen {
             var map = dungeonMap.mapForDisplay(minecraft, false, markers);
             graphics.text(font, map == null ? "Example" : "Live map", right - previewSize, top + 4, 0xFFABB6C2, false);
             int side = Math.round(previewSize * (size / (float) Settings.MAX_SIZE));
+            int previewHeight = DungeonMapHud.height(side, extraInfo);
             var bounds = new DungeonMapHud.Bounds(right - previewSize + (previewSize - side) / 2,
-                top + 20 + (previewSize - side) / 2, side);
+                top + 20 + Math.max(0, (previewSize - previewHeight) / 2), side);
             DungeonMapHud.draw(graphics, bounds, draft(), map);
         }
         String status = saveFailed ? "Could not save the map settings." : dungeonMap.previewStatus(minecraft);
@@ -102,25 +119,40 @@ public final class DungeonMapSettingsScreen extends Screen {
     }
 
     @Override
+    public void tick() {
+        if (saveDelay > 0 && --saveDelay == 0) {
+            save();
+        }
+    }
+
+    @Override
+    public void removed() {
+        save();
+        super.removed();
+    }
+
+    @Override
     public boolean isPauseScreen() {
         return false;
     }
 
     private Settings draft() {
-        return new Settings(enabled, hideInBoss, markers, border, size, opacity, position);
+        return new Settings(enabled, hideInBoss, markers, border, size, opacity, position, roomNames, extraInfo,
+            automaticSecretSync);
     }
 
     private void save() {
-        if (config.save(draft())) {
-            onClose();
-        } else {
-            saveFailed = true;
-        }
+        saveDelay = 0;
+        var settings = draft();
+        saveFailed = !settings.equals(config.settings()) && !config.save(settings);
     }
 
     private void toggle(String label, int x, int y, int width, boolean current, Consumer<Boolean> change) {
         addRenderableWidget(CycleButton.onOffBuilder(current)
-            .create(x, top + y, width, 20, Component.literal(label), (button, value) -> change.accept(value)));
+            .create(x, top + y, width, 20, Component.literal(label), (button, value) -> {
+                change.accept(value);
+                save();
+            }));
     }
 
     private void button(String label, int x, int y, int width, Runnable action) {
@@ -139,6 +171,7 @@ public final class DungeonMapSettingsScreen extends Screen {
             @Override
             protected void applyValue() {
                 change.accept(selected());
+                saveDelay = SLIDER_SAVE_DELAY;
             }
 
             private int selected() {

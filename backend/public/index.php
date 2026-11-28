@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Jonesmod\Config;
 use Jonesmod\Controllers\ActivityController;
+use Jonesmod\Controllers\DungeonRoomController;
 use Jonesmod\Controllers\MinecraftController;
 use Jonesmod\Controllers\SpotifyController;
 use Jonesmod\Database\ActivityStore;
@@ -67,6 +68,10 @@ try {
         'DELETE /v1/spotify/connection' => $links->disconnect($auth->requirePlayer()),
         'POST /v1/activity' => $activity->sync($auth->requirePlayer()),
         'DELETE /v1/activity' => $activity->stop($auth->requirePlayer()),
+        'POST /v1/dungeon/rooms' => (static function () use ($auth, $db): array {
+            $auth->requirePlayer();
+            return (new DungeonRoomController($db))->sync();
+        })(),
         default => throw new ApiError(404, 'not_found'),
     };
 

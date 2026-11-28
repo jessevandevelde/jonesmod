@@ -33,6 +33,10 @@ final class DungeonMapMarkers {
         update(data, -1, false, null);
     }
 
+    DungeonMapProjection projection() {
+        return projection;
+    }
+
     void update(MapItemSavedData data, int floor, boolean inBoss, LocalPlayer player) {
         if (map != data) {
             map = data;

@@ -23,9 +23,25 @@ Use the same server address as other players. jonesmod runs entirely on the clie
 
 In Hypixel SkyBlock's Catacombs, jonesmod displays the map Hypixel supplies in the last hotbar slot. You can see the room colors, doors, checkmarks, and markers as Hypixel updates them without selecting the map. The HUD uses only the server-provided map.
 
-Open **Dungeon map** in `/jonesmod` or run `/jonesmod dungeonmap` to change the size, background opacity, border, player markers, and boss-room visibility. Choose **Move on HUD** to drag the map, then select **Done** and **Save**. The map starts enabled in the top-left corner.
+Open **Dungeon map** in `/jonesmod` or run `/jonesmod dungeonmap` to change the size, background opacity, border, player markers, and boss-room visibility. Choose **Move on HUD** to drag the map. Changes save automatically. The map starts enabled in the top-left corner.
+
+Enable **Room names** to label rooms revealed on the in-game map once their chunks reach your client. Names and checkmarks are placed at the center of each room. Dark gray indicates an uncleared room, white indicates a cleared room, and green indicates all secrets are complete. Unidentified rooms use checkmarks.
+
+Enable **Extra info** to show secrets, crypts, score, deaths, and bonus indicators below the map. A tilde marks an estimated score during the run.
+
+The map shows each room's secret progress beneath its name or checkmark. `?/5` means the room has five secrets and your client has yet to receive its progress. A green check fills in the complete count when the total is known.
 
 The HUD and settings use [NoammAddons' dungeon map](https://github.com/Noamm9/NoammAddons/tree/multiversion/src/main/kotlin/com/github/noamm9/features/impl/dungeon/map) as a reference. Boss-room bounds are from [its location utilities](https://github.com/Noamm9/NoammAddons/blob/multiversion/src/main/kotlin/com/github/noamm9/utils/location/LocationUtils.kt).
+
+The bundled room lookup uses NoammAddons' `rooms-modern.json` room names, center-column fingerprints, and secret totals.
+
+### Share secret counts with teammates
+
+1. Import `backend/database/dungeon_rooms.sql` and `backend/database/dungeon_runs.sql` into your existing database before deploying the updated backend.
+2. Use Jonesmod 1.0.22 or newer and configure the same backend URL on each teammate's client. A linked Spotify account is optional.
+3. Enable **Auto-sync dungeon secrets** once in `/jonesmod dungeonmap`. The relay matches opted-in clients using the Hypixel instance ID, Catacombs floor, and estimated run start from the sidebar timer.
+
+Jonesmod exchanges room positions on the dungeon grid and the secret counts reported by the action bar. It displays counts on rooms Hypixel has revealed on your map. Use `/jonesmod dungeonsync leave` to pause sync for the current dungeon. Sharing ends when you leave, and the backend expires each report 30 minutes after its last upload. The manual `/jonesmod dungeonsync create` invite remains available if the sidebar cannot identify the run.
 
 ## Deploy the PHP backend
 

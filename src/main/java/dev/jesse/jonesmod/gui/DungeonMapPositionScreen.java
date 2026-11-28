@@ -33,16 +33,14 @@ public final class DungeonMapPositionScreen extends Screen {
 
     @Override
     protected void init() {
-        int x = width / 2 - 94;
+        int x = width / 2 - 62;
         int y = height - 26;
-        addRenderableWidget(Button.builder(Component.literal("Reset"), button -> position = Position.DEFAULT)
-            .bounds(x, y, 60, 20).build());
-        addRenderableWidget(Button.builder(Component.literal("Cancel"), button -> onClose())
-            .bounds(x + 64, y, 60, 20).build());
-        addRenderableWidget(Button.builder(Component.literal("Done"), button -> {
+        addRenderableWidget(Button.builder(Component.literal("Reset"), button -> {
+            position = Position.DEFAULT;
             apply.accept(position);
-            onClose();
-        }).bounds(x + 128, y, 60, 20).build());
+        }).bounds(x, y, 60, 20).build());
+        addRenderableWidget(Button.builder(Component.literal("Done"), button -> onClose())
+            .bounds(x + 64, y, 60, 20).build());
     }
 
     @Override
@@ -51,7 +49,8 @@ public final class DungeonMapPositionScreen extends Screen {
         var bounds = DungeonMapHud.bounds(width, height, preview);
         DungeonMapHud.draw(graphics, bounds, preview, dungeonMap.mapForDisplay(minecraft, false, preview.markers()));
         if (dragging || bounds.contains(mouseX, mouseY)) {
-            graphics.outline(bounds.x(), bounds.y(), bounds.size(), bounds.size(), 0xFF9ED9E4);
+            graphics.outline(bounds.x(), bounds.y(), bounds.size(), DungeonMapHud.height(bounds.size(),
+                preview.extraInfo()), 0xFF9ED9E4);
         }
         graphics.centeredText(font, title, width / 2, height - 39, 0xFFFFFFFF);
         super.extractRenderState(graphics, mouseX, mouseY, partialTick);
@@ -76,7 +75,7 @@ public final class DungeonMapPositionScreen extends Screen {
     public boolean mouseDragged(MouseButtonEvent event, double deltaX, double deltaY) {
         if (dragging && event.button() == 0) {
             var bounds = DungeonMapHud.bounds(width, height, preview());
-            position = DungeonMapHud.position(width, height, bounds, event.x() - grabX, event.y() - grabY, position);
+            position = DungeonMapHud.position(width, height, bounds, event.x() - grabX, event.y() - grabY, preview());
             return true;
         }
         return super.mouseDragged(event, deltaX, deltaY);
@@ -86,6 +85,7 @@ public final class DungeonMapPositionScreen extends Screen {
     public boolean mouseReleased(MouseButtonEvent event) {
         if (dragging && event.button() == 0) {
             dragging = false;
+            apply.accept(position);
             return true;
         }
         return super.mouseReleased(event);
@@ -97,12 +97,22 @@ public final class DungeonMapPositionScreen extends Screen {
     }
 
     @Override
+    public void removed() {
+        if (dragging) {
+            apply.accept(position);
+            dragging = false;
+        }
+        super.removed();
+    }
+
+    @Override
     public boolean isPauseScreen() {
         return false;
     }
 
     private Settings preview() {
         return new Settings(settings.enabled(), settings.hideInBoss(), settings.markers(), settings.border(),
-            settings.size(), settings.opacity(), position);
+            settings.size(), settings.opacity(), position, settings.roomNames(), settings.extraInfo(),
+            settings.automaticSecretSync());
     }
 }

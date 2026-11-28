@@ -8,11 +8,13 @@ import dev.jesse.jonesmod.gui.DungeonMapSettingsScreen;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 
 public final class DungeonMapHud {
     private static final int MARGIN = 6;
     private static final int MAP_SIZE = 128;
+    private static final int FOOTER_HEIGHT = 22;
 
     private DungeonMapHud() {
     }
@@ -35,20 +37,24 @@ public final class DungeonMapHud {
     }
 
     public static Bounds bounds(int width, int height, Settings settings) {
-        int size = Math.clamp(Math.min(width, height) - 2 * MARGIN, 1, settings.size());
+        int availableHeight = height - 2 * MARGIN;
+        if (settings.extraInfo()) {
+            availableHeight = availableHeight * MAP_SIZE / (MAP_SIZE + FOOTER_HEIGHT);
+        }
+        int size = Math.clamp(Math.min(width - 2 * MARGIN, availableHeight), 1, settings.size());
         return new Bounds(
             MARGIN + (int) Math.round(settings.position().x() * available(width, size)),
-            MARGIN + (int) Math.round(settings.position().y() * available(height, size)),
+            MARGIN + (int) Math.round(settings.position().y() * available(height, height(size, settings.extraInfo()))),
             size
         );
     }
 
-    public static Position position(int width, int height, Bounds bounds, double x, double y, Position previous) {
+    public static Position position(int width, int height, Bounds bounds, double x, double y, Settings settings) {
         int horizontal = available(width, bounds.size());
-        int vertical = available(height, bounds.size());
+        int vertical = available(height, height(bounds.size(), settings.extraInfo()));
         return new Position(
-            horizontal == 0 ? previous.x() : (x - MARGIN) / horizontal,
-            vertical == 0 ? previous.y() : (y - MARGIN) / vertical
+            horizontal == 0 ? settings.position().x() : (x - MARGIN) / horizontal,
+            vertical == 0 ? settings.position().y() : (y - MARGIN) / vertical
         );
     }
 
@@ -56,35 +62,59 @@ public final class DungeonMapHud {
         int x = bounds.x();
         int y = bounds.y();
         int endX = x + bounds.size();
-        int endY = y + bounds.size();
+        int height = height(bounds.size(), settings.extraInfo());
+        int endY = y + height;
         int alpha = Math.round(settings.opacity() * 255 / 100f);
         graphics.fill(x, y, endX, endY, (alpha << 24) | 0x10151D);
 
-        graphics.enableScissor(x, y, endX, endY);
+        graphics.enableScissor(x, y, endX, y + bounds.size());
         var pose = graphics.pose();
         pose.pushMatrix();
         try {
             pose.translate(x, y).scale(bounds.size() / (float) MAP_SIZE);
             if (map == null) {
-                drawExample(graphics, settings.markers());
+                drawExample(graphics, settings.markers(), settings.roomNames());
             } else {
-                map.draw(graphics);
+                map.draw(graphics, settings.roomNames());
             }
         } finally {
             pose.popMatrix();
             graphics.disableScissor();
         }
 
-        if (settings.border()) {
-            graphics.outline(x, y, bounds.size(), bounds.size(), 0xCC748193);
+        if (settings.extraInfo()) {
+            var lines = map == null ? DungeonMapStats.EXAMPLE : map.stats();
+            pose.pushMatrix();
+            pose.translate(x, y).scale(bounds.size() / (float) MAP_SIZE);
+            drawStatLine(graphics, lines.first(), MAP_SIZE + 3);
+            drawStatLine(graphics, lines.second(), MAP_SIZE + 12);
+            pose.popMatrix();
         }
+
+        if (settings.border()) {
+            graphics.outline(x, y, bounds.size(), height, 0xCC748193);
+        }
+    }
+
+    public static int height(int size, boolean extraInfo) {
+        return extraInfo ? size + Math.ceilDiv(size * FOOTER_HEIGHT, MAP_SIZE) : size;
+    }
+
+    private static void drawStatLine(GuiGraphicsExtractor graphics, Component line, int y) {
+        var font = Minecraft.getInstance().font;
+        float scale = Math.min(0.8f, 120f / Math.max(1, font.width(line)));
+        var pose = graphics.pose();
+        pose.pushMatrix();
+        pose.translate(MAP_SIZE / 2f, y).scale(scale);
+        graphics.centeredText(font, line, 0, 0, 0xFFFFFFFF);
+        pose.popMatrix();
     }
 
     private static int available(int viewport, int size) {
         return Math.max(0, viewport - size - 2 * MARGIN);
     }
 
-    private static void drawExample(GuiGraphicsExtractor graphics, boolean markers) {
+    private static void drawExample(GuiGraphicsExtractor graphics, boolean markers, boolean roomNames) {
         int normal = 0xFF805539;
         int unopened = 0xFF4A505B;
         graphics.fill(26, 63, 91, 69, normal);
@@ -101,9 +131,9 @@ public final class DungeonMapHud {
         graphics.fill(76, 86, 96, 106, 0xFFB17144);
         graphics.fill(77, 45, 95, 52, normal);
 
-        check(graphics, 44, 65, 0xFF90F595);
-        check(graphics, 78, 65, 0xFFF4F7FC);
-        check(graphics, 48, 32, 0xFF90F595);
+        drawExampleRoom(graphics, roomNames, "Red Green", "5/5", 47, 66, 20, 20, DungeonRoomLabels.SECRETS_COLOR);
+        drawExampleRoom(graphics, roomNames, "Altar", "1/2", 83, 66, 40, 20, DungeonRoomLabels.CLEARED_COLOR);
+        drawExampleRoom(graphics, roomNames, "Quiz", "0/1", 50, 33, 26, 20, DungeonRoomLabels.UNCLEARED_COLOR);
         if (markers) {
             graphics.fill(17, 64, 25, 71, 0xFF171D27);
             graphics.fill(18, 65, 24, 70, 0xFFF2F6FC);
@@ -113,11 +143,12 @@ public final class DungeonMapHud {
         }
     }
 
-    private static void check(GuiGraphicsExtractor graphics, int x, int y, int color) {
-        graphics.fill(x, y, x + 2, y + 2, color);
-        graphics.fill(x + 2, y + 2, x + 4, y + 4, color);
-        graphics.fill(x + 4, y, x + 6, y + 2, color);
-        graphics.fill(x + 6, y - 2, x + 8, y, color);
+    private static void drawExampleRoom(GuiGraphicsExtractor graphics, boolean roomNames, String name, String progress,
+                                        int x, int z, int width, int height, int color) {
+        var font = Minecraft.getInstance().font;
+        var area = new RoomLabelLayout.Area(x, z, width, height);
+        var text = RoomLabelLayout.fit(roomNames ? name : null, progress, area, font.lineHeight, font::width);
+        DungeonRoomLabels.drawLabel(graphics, font, text, area, color, 0);
     }
 
     public record Bounds(int x, int y, int size) {

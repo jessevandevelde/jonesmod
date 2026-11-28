@@ -47,6 +47,15 @@ public final class ActivitySync {
         return cache;
     }
 
+    public boolean syncDungeonRooms(Minecraft client, Object updates, Consumer<JsonObject> received,
+                                    Consumer<String> failed) {
+        if (api == null || busy || System.nanoTime() < backendBackoffUntil) {
+            return false;
+        }
+        run(client, token -> api.post("dungeon/rooms", token, updates), received, failed);
+        return true;
+    }
+
     public void tick(Minecraft client) {
         if (api == null) {
             return;

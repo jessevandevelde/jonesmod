@@ -1,20 +1,27 @@
 package dev.jesse.jonesmod.dungeon;
 
+import dev.jesse.jonesmod.config.DungeonMapConfig.Settings;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.state.MapRenderState;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.saveddata.maps.MapId;
 import net.minecraft.world.scores.DisplaySlot;
+import net.minecraft.world.scores.Objective;
+import net.minecraft.world.scores.PlayerScoreEntry;
 import net.minecraft.world.scores.PlayerTeam;
 import net.minecraft.world.scores.Scoreboard;
 import net.minecraft.world.phys.AABB;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
 
 public final class DungeonMap {
@@ -38,34 +45,61 @@ public final class DungeonMap {
 
     private final MapRenderState renderState = new MapRenderState();
     private final DungeonMapMarkers markers = new DungeonMapMarkers();
-    private final View mapOnly = new View(renderState, null);
-    private final View mapWithMarkers = new View(renderState, markers);
+    private final DungeonRoomLabels roomLabels = new DungeonRoomLabels();
+    private final DungeonMapStats stats = new DungeonMapStats();
+    private final View mapOnly = new View(renderState, null, roomLabels, stats);
+    private final View mapWithMarkers = new View(renderState, markers, roomLabels, stats);
     private ClientLevel level;
     private MapId mapId;
     private boolean inBoss;
+    private ServerTransfer pendingTransfer;
+    private String transferInstance;
+    private String transferFloor;
+    private String queuedFloor;
+    private long queuedAt;
+    private long levelJoinedAt;
+    private ClientLevel countdownLevel;
+    private long expectedStart;
+    private ClientLevel finishedLevel;
 
-    public void tick(Minecraft client) {
+    public void tick(Minecraft client, Settings settings) {
         if (level != client.level) {
+            levelJoinedAt = System.nanoTime();
+            transferInstance = null;
+            transferFloor = null;
+            if (countdownLevel != client.level) {
+                countdownLevel = null;
+            }
+            if (finishedLevel != client.level) {
+                finishedLevel = null;
+            }
             mapId = null;
             markers.update(null);
+            roomLabels.reset();
+            stats.reset();
         }
         level = client.level;
         inBoss = false;
         if (level == null || client.player == null || !onHypixel(client)) {
             mapId = null;
             markers.update(null);
+            roomLabels.reset();
             return;
         }
 
         var scoreboard = level.getScoreboard();
         var team = client.player.getTeam();
-        int floor = floor(scoreboard, team == null ? null : DisplaySlot.teamColorToSlot(team.getColor()));
+        var teamSlot = team == null ? null : DisplaySlot.teamColorToSlot(team.getColor());
+        String floorLabel = floorLabel(scoreboard, teamSlot);
+        int floor = floorNumber(floorLabel);
         ItemStack hotbarMap = client.player.getInventory().getItem(MAP_SLOT);
         boolean magicalMap = isMagicalMap(hotbarMap);
         var respawn = level.getRespawnData();
         if (floor < 0 && !magicalMap && (respawn == null || !CATACOMBS_SPAWN.equals(respawn.pos()))) {
             mapId = null;
             markers.update(null);
+            roomLabels.reset();
+            stats.reset();
             return;
         }
 
@@ -77,7 +111,108 @@ public final class DungeonMap {
         }
         inBoss = floor > 0 && BOSS_ROOMS[floor - 1].contains(client.player.position());
         MapId available = availableMapId();
-        markers.update(available == null ? null : level.getMapData(available), floor, inBoss, client.player);
+        var data = available == null ? null : level.getMapData(available);
+        markers.update(data, floor, inBoss, client.player);
+        roomLabels.update(level, data, markers.projection(), inBoss, client.font);
+        if (settings.extraInfo()) {
+            var objective = teamSlot == null ? null : scoreboard.getDisplayObjective(teamSlot);
+            if (objective == null) {
+                objective = scoreboard.getDisplayObjective(DisplaySlot.SIDEBAR);
+            }
+            stats.update(client.getConnection(), floorLabel,
+                stats.needsUpdate() && objective != null ? sidebarLines(scoreboard, objective) : List.of());
+        }
+    }
+
+    public void onMessage(Minecraft client, Component message) {
+        String line = FORMATTING.matcher(message.getString()).replaceAll("");
+        String instance = DungeonRunIdentity.transferInstance(line);
+        String entryFloor = DungeonRunIdentity.entryFloor(line);
+        int countdown = DungeonRunIdentity.countdown(line);
+        if ((instance != null || entryFloor != null || countdown > 0) && onHypixel(client)) {
+            long now = System.nanoTime();
+            if (entryFloor != null) {
+                queuedFloor = entryFloor;
+                queuedAt = now;
+            }
+            if (instance != null) {
+                String requested = now - queuedAt <= TimeUnit.SECONDS.toNanos(20) ? queuedFloor : null;
+                pendingTransfer = new ServerTransfer(client.level, instance, requested, now);
+                queuedFloor = null;
+            }
+            if (countdown > 0 && client.level != null) {
+                countdownLevel = client.level;
+                expectedStart = now + TimeUnit.SECONDS.toNanos(countdown);
+            }
+        }
+        if (mapId != null && level == client.level) {
+            if (line.stripLeading().startsWith("Team Score:")) {
+                finishedLevel = level;
+            }
+            stats.onMessage(line);
+        }
+    }
+
+    public void onActionBar(Minecraft client, Component message) {
+        var player = client.player;
+        if (mapId != null && level == client.level && !inBoss && player != null && !player.isSpectator()) {
+            roomLabels.onActionBar(player.getX(), player.getZ(), FORMATTING.matcher(message.getString()).replaceAll(""));
+        }
+    }
+
+    boolean runActive(Minecraft client) {
+        return mapId != null && level == client.level && client.player != null;
+    }
+
+    DungeonRunIdentity runIdentity(Minecraft client) {
+        if (!runActive(client) || finishedLevel == level) {
+            return null;
+        }
+        Scoreboard scoreboard = level.getScoreboard();
+        var team = client.player.getTeam();
+        var teamSlot = team == null ? null : DisplaySlot.teamColorToSlot(team.getColor());
+        String floor = floorLabel(scoreboard, teamSlot);
+        if (transferInstance == null && pendingTransfer != null) {
+            long window = TimeUnit.SECONDS.toNanos(15);
+            if (Math.abs(pendingTransfer.observedAt() - levelJoinedAt) <= window
+                && (pendingTransfer.level() != level || pendingTransfer.observedAt() >= levelJoinedAt)) {
+                transferInstance = pendingTransfer.instance();
+                transferFloor = pendingTransfer.floor();
+                pendingTransfer = null;
+            }
+        }
+        int countdownElapsed = elapsedFromCountdown();
+        var lines = new ArrayList<String>();
+        // Team prefixes and suffixes retain the scoreboard values when a mod replaces the visible sidebar.
+        for (PlayerTeam scoreboardTeam : scoreboard.getPlayerTeams()) {
+            String line = FORMATTING.matcher(scoreboardTeam.getPlayerPrefix().getString()
+                + scoreboardTeam.getPlayerSuffix().getString()).replaceAll("");
+            if (floor == null) {
+                floor = floorInLine(line);
+            }
+            lines.add(line);
+        }
+        var objective = scoreboard.getDisplayObjective(DisplaySlot.SIDEBAR);
+        if (objective != null) {
+            lines.addAll(sidebarLines(scoreboard, objective));
+        }
+        objective = teamSlot == null ? null : scoreboard.getDisplayObjective(teamSlot);
+        if (objective != null && teamSlot != DisplaySlot.SIDEBAR) {
+            lines.addAll(sidebarLines(scoreboard, objective));
+        }
+        return DungeonRunIdentity.fromSidebar(floor != null ? floor : transferFloor, lines, transferInstance,
+            countdownElapsed);
+    }
+
+    private int elapsedFromCountdown() {
+        if (countdownLevel != level) {
+            return -1;
+        }
+        return (int) TimeUnit.NANOSECONDS.toSeconds(Math.max(0, System.nanoTime() - expectedStart));
+    }
+
+    DungeonRoomLabels roomLabels() {
+        return roomLabels;
     }
 
     private static boolean isMagicalMap(ItemStack stack) {
@@ -107,17 +242,28 @@ public final class DungeonMap {
     public static final class View {
         private final MapRenderState map;
         private final DungeonMapMarkers markers;
+        private final DungeonRoomLabels roomLabels;
+        private final DungeonMapStats stats;
 
-        private View(MapRenderState map, DungeonMapMarkers markers) {
+        private View(MapRenderState map, DungeonMapMarkers markers, DungeonRoomLabels roomLabels, DungeonMapStats stats) {
             this.map = map;
             this.markers = markers;
+            this.roomLabels = roomLabels;
+            this.stats = stats;
         }
 
-        void draw(GuiGraphicsExtractor graphics) {
+        DungeonMapStats.Lines stats() {
+            return stats.lines();
+        }
+
+        void draw(GuiGraphicsExtractor graphics, boolean showRoomNames) {
             graphics.map(map);
+            roomLabels.drawMasks(graphics);
             if (markers != null) {
                 markers.draw(graphics);
             }
+            graphics.nextStratum();
+            roomLabels.draw(graphics, Minecraft.getInstance().font, showRoomNames);
         }
     }
 
@@ -143,33 +289,58 @@ public final class DungeonMap {
     }
 
     static int floor(Scoreboard scoreboard, DisplaySlot teamSidebar) {
+        return floorNumber(floorLabel(scoreboard, teamSidebar));
+    }
+
+    private static int floorNumber(String floor) {
+        if (floor == null) {
+            return -1;
+        }
+        return floor.length() == 2 ? floor.charAt(1) - '0' : 0;
+    }
+
+    private static String floorLabel(Scoreboard scoreboard, DisplaySlot teamSidebar) {
         if (teamSidebar != null) {
-            int teamFloor = floorInSidebar(scoreboard, teamSidebar);
-            if (teamFloor >= 0) {
+            String teamFloor = floorInSidebar(scoreboard, teamSidebar);
+            if (teamFloor != null) {
                 return teamFloor;
             }
         }
         return floorInSidebar(scoreboard, DisplaySlot.SIDEBAR);
     }
 
-    private static int floorInSidebar(Scoreboard scoreboard, DisplaySlot slot) {
+    private static String floorInSidebar(Scoreboard scoreboard, DisplaySlot slot) {
         var sidebar = scoreboard.getDisplayObjective(slot);
         if (sidebar == null) {
-            return -1;
+            return null;
         }
         for (var entry : scoreboard.listPlayerScores(sidebar)) {
             if (entry.isHidden()) {
                 continue;
             }
-            var display = PlayerTeam.formatNameForTeam(scoreboard.getPlayersTeam(entry.owner()), entry.ownerName());
-            String line = FORMATTING.matcher(display.getString()).replaceAll("");
-            var match = FLOOR.matcher(line);
-            if (match.find() && !line.toLowerCase(Locale.ROOT).contains("queue")) {
-                String label = match.group(1);
-                char last = label.charAt(label.length() - 1);
-                return last >= '0' && last <= '7' ? last - '0' : 0;
+            String floor = floorInLine(sidebarLine(scoreboard, entry));
+            if (floor != null) {
+                return floor;
             }
         }
-        return -1;
+        return null;
     }
+
+    private static String floorInLine(String line) {
+        var match = FLOOR.matcher(line);
+        return match.find() && !line.toLowerCase(Locale.ROOT).contains("queue")
+            ? match.group(1).toUpperCase(Locale.ROOT) : null;
+    }
+
+    private static List<String> sidebarLines(Scoreboard scoreboard, Objective sidebar) {
+        return scoreboard.listPlayerScores(sidebar).stream()
+            .filter(entry -> !entry.isHidden()).map(entry -> sidebarLine(scoreboard, entry)).toList();
+    }
+
+    private static String sidebarLine(Scoreboard scoreboard, PlayerScoreEntry entry) {
+        var display = PlayerTeam.formatNameForTeam(scoreboard.getPlayersTeam(entry.owner()), entry.ownerName());
+        return FORMATTING.matcher(display.getString()).replaceAll("");
+    }
+
+    private record ServerTransfer(ClientLevel level, String instance, String floor, long observedAt) {}
 }

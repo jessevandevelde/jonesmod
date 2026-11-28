@@ -50,10 +50,12 @@ public final class DungeonMapConfig {
     }
 
     public record Settings(boolean enabled, boolean hideInBoss, boolean markers, boolean border,
-                           int size, int opacity, Position position) {
+                           int size, int opacity, Position position, boolean roomNames, boolean extraInfo,
+                           boolean automaticSecretSync) {
         public static final int MIN_SIZE = 64;
         public static final int MAX_SIZE = 192;
-        public static final Settings DEFAULT = new Settings(true, false, true, true, 128, 72, Position.DEFAULT);
+        public static final Settings DEFAULT = new Settings(true, false, true, true, 128, 72, Position.DEFAULT,
+            false, false, false);
 
         public Settings {
             size = size == 0 ? 128 : Math.clamp(size, MIN_SIZE, MAX_SIZE);
