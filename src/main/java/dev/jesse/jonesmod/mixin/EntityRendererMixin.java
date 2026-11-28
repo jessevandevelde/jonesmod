@@ -44,9 +44,7 @@ abstract class EntityRendererMixin {
             return;
         }
 
-        // Vanilla hides your own nametag, so use the avatar's height as the anchor.
-        Vec3 attachment = new Vec3(0, state.boundingBoxHeight - 0.25, 0);
-        jonesmod$renderWidget(state, pose, collector, camera, widget.jonesmod$track(), attachment, 0);
+        jonesmod$renderWidget(state, pose, collector, camera, widget.jonesmod$track());
     }
 
     @Inject(
@@ -59,17 +57,16 @@ abstract class EntityRendererMixin {
                                      CameraRenderState camera, int nameOffset, CallbackInfo info) {
         WidgetState widget = (WidgetState) state;
         Track track = widget.jonesmod$track();
-        if (widget.jonesmod$isLocalPreview() || track == null || state.nameTag == null
-            || state.nameTagAttachment == null) {
+        if (widget.jonesmod$isLocalPreview() || track == null || state.nameTag == null) {
             return;
         }
 
-        jonesmod$renderWidget(state, pose, collector, camera, track, state.nameTagAttachment, nameOffset);
+        jonesmod$renderWidget(state, pose, collector, camera, track);
     }
 
     @Unique
     private static void jonesmod$renderWidget(EntityRenderState state, PoseStack pose, SubmitNodeCollector collector,
-                                             CameraRenderState camera, Track track, Vec3 attachment, int nameOffset) {
+                                             CameraRenderState camera, Track track) {
         Vec3 origin = new Vec3(state.x, state.y, state.z);
         if (camera.pos.distanceToSqr(origin) > 16 * 16) {
             return;
@@ -77,6 +74,8 @@ abstract class EntityRendererMixin {
 
         var client = Minecraft.getInstance();
         Entity viewer = client.getCameraEntity();
+        // Avatar height is available even when vanilla suppresses the local player's nametag.
+        Vec3 attachment = new Vec3(0, state.boundingBoxHeight - 0.25, 0);
         Vec3 anchor = origin.add(attachment).add(0, 0.5, 0);
         if (client.level == null || viewer == null
             || !jonesmod$clearRay(client, viewer, camera.pos, origin.add(0, state.eyeHeight, 0))
@@ -84,7 +83,7 @@ abstract class EntityRendererMixin {
             return;
         }
 
-        JonesModClient.instance().renderer().submit(client, track, attachment, pose, collector, camera, nameOffset);
+        JonesModClient.instance().renderer().submit(client, track, attachment, pose, collector, camera);
     }
 
     @Unique

@@ -18,6 +18,7 @@ public final class SpotifyConfig {
     private String backendUrl = "";
     private boolean enabled = true;
     private boolean sharing = false;
+    private WidgetPosition widgetPosition = WidgetPosition.DEFAULT;
 
     public static SpotifyConfig load() {
         if (Files.isRegularFile(PATH)) {
@@ -92,6 +93,20 @@ public final class SpotifyConfig {
     public boolean setSharing(boolean value) {
         sharing = value;
         return save();
+    }
+
+    public WidgetPosition widgetPosition() {
+        return widgetPosition == null ? WidgetPosition.DEFAULT : widgetPosition;
+    }
+
+    public boolean setWidgetPosition(WidgetPosition position) {
+        WidgetPosition previous = widgetPosition;
+        widgetPosition = position;
+        if (save()) {
+            return true;
+        }
+        widgetPosition = previous;
+        return false;
     }
 
     private boolean save() {

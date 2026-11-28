@@ -12,11 +12,12 @@ public final class JonesModClient implements ClientModInitializer {
 
     private ActivitySync activity;
     private Screen requestedScreen;
-    private final ListeningWidgetRenderer renderer = new ListeningWidgetRenderer();
+    private ListeningWidgetRenderer renderer;
 
     @Override
     public void onInitializeClient() {
         SpotifyConfig config = SpotifyConfig.load();
+        renderer = new ListeningWidgetRenderer(config);
         activity = new ActivitySync(config);
         SpotifyCommands.register(config, activity, screen -> requestedScreen = screen);
         ClientTickEvents.END_CLIENT_TICK.register(client -> {

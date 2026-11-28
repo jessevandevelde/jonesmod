@@ -3,7 +3,9 @@ package dev.jesse.jonesmod.render;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import dev.jesse.jonesmod.activity.Track;
+import dev.jesse.jonesmod.config.SpotifyConfig;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.renderer.SubmitNodeCollector;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
@@ -12,8 +14,8 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.phys.Vec3;
 
 public final class ListeningWidgetRenderer {
-    private static final int WIDTH = 96;
-    private static final int HEIGHT = 24;
+    public static final int WIDTH = 96;
+    public static final int HEIGHT = 24;
     private static final int PADDING = 3;
     private static final int COVER = 18;
     private static final int GAP = 4;
@@ -24,16 +26,22 @@ public final class ListeningWidgetRenderer {
     private static final int FULL_LIGHT = 0x00F000F0;
 
     private final ArtworkCache artwork = new ArtworkCache();
+    private final SpotifyConfig config;
+
+    public ListeningWidgetRenderer(SpotifyConfig config) {
+        this.config = config;
+    }
 
     public void submit(Minecraft client, Track track, Vec3 attachment, PoseStack pose,
-            SubmitNodeCollector collector, CameraRenderState camera, int nameOffset) {
+            SubmitNodeCollector collector, CameraRenderState camera) {
+        var position = config.widgetPosition();
         pose.pushPose();
         pose.translate(attachment.x, attachment.y + 0.5, attachment.z);
         pose.mulPose(camera.orientation);
         pose.scale(0.025f, -0.025f, 0.025f);
-        pose.translate(0, nameOffset - 3, 0);
+        pose.translate(0, -3, 0);
         pose.scale(0.68f, 0.68f, 0.68f);
-        pose.translate(-WIDTH / 2.0, -1.5 * HEIGHT, 0);
+        pose.translate(-WIDTH / 2.0 + position.x(), -1.5 * HEIGHT + position.y(), 0);
 
         collector.order(0).submitCustomGeometry(pose, RenderTypes.debugQuads(), (matrix, buffer) -> {
             rectangle(matrix, buffer, 0, 2, WIDTH, HEIGHT - 2, 0, BACKGROUND);
@@ -62,6 +70,18 @@ public final class ListeningWidgetRenderer {
         drawLine(client.font, collector, pose, track.title(), 3, TITLE);
         drawLine(client.font, collector, pose, track.artist(), 13, ARTIST);
         pose.popPose();
+    }
+
+    public static void drawPreview(GuiGraphicsExtractor graphics, Font font, int x, int y) {
+        graphics.fill(x, y + 2, x + WIDTH, y + HEIGHT - 2, BACKGROUND);
+        graphics.fill(x + 1, y + 1, x + WIDTH - 1, y + 2, BACKGROUND);
+        graphics.fill(x + 2, y, x + WIDTH - 2, y + 1, BACKGROUND);
+        graphics.fill(x + 1, y + HEIGHT - 2, x + WIDTH - 1, y + HEIGHT - 1, BACKGROUND);
+        graphics.fill(x + 2, y + HEIGHT - 1, x + WIDTH - 2, y + HEIGHT, BACKGROUND);
+        graphics.fill(x + PADDING, y + PADDING, x + PADDING + COVER, y + PADDING + COVER, 0xFF242424);
+        int textX = x + PADDING + COVER + GAP;
+        graphics.text(font, "Song title", textX, y + 3, TITLE, false);
+        graphics.text(font, "Artist", textX, y + 13, ARTIST, false);
     }
 
     private static void drawLine(Font font, SubmitNodeCollector collector, PoseStack pose, String text, int y,
