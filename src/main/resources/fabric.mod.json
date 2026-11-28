@@ -3,7 +3,7 @@
   "id": "jonesmod",
   "version": "${version}",
   "name": "jonesmod",
-  "description": "Opt-in Spotify listening activity for nearby players.",
+  "description": "Spotify listening widgets and a Hypixel SkyBlock dungeon map HUD.",
   "environment": "client",
   "entrypoints": {
     "client": ["dev.jesse.jonesmod.JonesModClient"]

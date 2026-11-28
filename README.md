@@ -19,6 +19,14 @@ A client-side mod for **Minecraft Java Edition 26.1.2** and Fabric. jonesmod dis
 
 Use the same server address as other players. jonesmod runs entirely on the client and uses each player's authenticated Java Edition UUID. Servers that replace authenticated UUIDs with offline-mode UUIDs cannot display those players' activity. Authenticated users on a trusted online-mode proxy that forwards the original UUID can use it. Realms and LAN sessions without a server entry are outside the current integration.
 
+## Hypixel dungeon map
+
+In Hypixel SkyBlock's Catacombs, jonesmod displays the map Hypixel supplies in the last hotbar slot. You can see the room colors, doors, checkmarks, and markers as Hypixel updates them without selecting the map. The HUD uses only the server-provided map.
+
+Open **Dungeon map** in `/jonesmod` or run `/jonesmod dungeonmap` to change the size, background opacity, border, player markers, and boss-room visibility. Choose **Move on HUD** to drag the map, then select **Done** and **Save**. The map starts enabled in the top-left corner.
+
+The HUD and settings use [NoammAddons' dungeon map](https://github.com/Noamm9/NoammAddons/tree/multiversion/src/main/kotlin/com/github/noamm9/features/impl/dungeon/map) as a reference. Boss-room bounds are from [its location utilities](https://github.com/Noamm9/NoammAddons/blob/multiversion/src/main/kotlin/com/github/noamm9/utils/location/LocationUtils.kt).
+
 ## Deploy the PHP backend
 
 Use PHP 8.2+, MySQL 8.0+, HTTPS, and the PHP extensions cURL, PDO MySQL, Sodium, mbstring and ctype. The host must allow outbound HTTPS to `sessionserver.mojang.com`, `accounts.spotify.com` and `api.spotify.com`. The PHP application runs on demand under the host's regular web server.

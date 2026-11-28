@@ -1,0 +1,128 @@
+package dev.jesse.jonesmod.dungeon;
+
+import dev.jesse.jonesmod.config.DungeonMapConfig;
+import dev.jesse.jonesmod.config.DungeonMapConfig.Position;
+import dev.jesse.jonesmod.config.DungeonMapConfig.Settings;
+import dev.jesse.jonesmod.gui.DungeonMapPositionScreen;
+import dev.jesse.jonesmod.gui.DungeonMapSettingsScreen;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.resources.Identifier;
+
+public final class DungeonMapHud {
+    private static final int MARGIN = 6;
+    private static final int MAP_SIZE = 128;
+
+    private DungeonMapHud() {
+    }
+
+    public static void register(DungeonMapConfig config, DungeonMap dungeonMap) {
+        HudElementRegistry.addLast(
+            Identifier.fromNamespaceAndPath("jonesmod", "dungeon_map"), (graphics, delta) -> {
+                Minecraft client = Minecraft.getInstance();
+                Settings settings = config.settings();
+                if (client.options.hideGui || !settings.enabled() || client.screen instanceof DungeonMapSettingsScreen
+                    || client.screen instanceof DungeonMapPositionScreen) {
+                    return;
+                }
+
+                var map = dungeonMap.mapForDisplay(client, settings.hideInBoss(), settings.markers());
+                if (map != null) {
+                    draw(graphics, bounds(graphics.guiWidth(), graphics.guiHeight(), settings), settings, map);
+                }
+            });
+    }
+
+    public static Bounds bounds(int width, int height, Settings settings) {
+        int size = Math.clamp(Math.min(width, height) - 2 * MARGIN, 1, settings.size());
+        return new Bounds(
+            MARGIN + (int) Math.round(settings.position().x() * available(width, size)),
+            MARGIN + (int) Math.round(settings.position().y() * available(height, size)),
+            size
+        );
+    }
+
+    public static Position position(int width, int height, Bounds bounds, double x, double y, Position previous) {
+        int horizontal = available(width, bounds.size());
+        int vertical = available(height, bounds.size());
+        return new Position(
+            horizontal == 0 ? previous.x() : (x - MARGIN) / horizontal,
+            vertical == 0 ? previous.y() : (y - MARGIN) / vertical
+        );
+    }
+
+    public static void draw(GuiGraphicsExtractor graphics, Bounds bounds, Settings settings, DungeonMap.View map) {
+        int x = bounds.x();
+        int y = bounds.y();
+        int endX = x + bounds.size();
+        int endY = y + bounds.size();
+        int alpha = Math.round(settings.opacity() * 255 / 100f);
+        graphics.fill(x, y, endX, endY, (alpha << 24) | 0x10151D);
+
+        graphics.enableScissor(x, y, endX, endY);
+        var pose = graphics.pose();
+        pose.pushMatrix();
+        try {
+            pose.translate(x, y).scale(bounds.size() / (float) MAP_SIZE);
+            if (map == null) {
+                drawExample(graphics, settings.markers());
+            } else {
+                map.draw(graphics);
+            }
+        } finally {
+            pose.popMatrix();
+            graphics.disableScissor();
+        }
+
+        if (settings.border()) {
+            graphics.outline(x, y, bounds.size(), bounds.size(), 0xCC748193);
+        }
+    }
+
+    private static int available(int viewport, int size) {
+        return Math.max(0, viewport - size - 2 * MARGIN);
+    }
+
+    private static void drawExample(GuiGraphicsExtractor graphics, boolean markers) {
+        int normal = 0xFF805539;
+        int unopened = 0xFF4A505B;
+        graphics.fill(26, 63, 91, 69, normal);
+        graphics.fill(83, 47, 89, 96, normal);
+        graphics.fill(44, 30, 50, 67, normal);
+        graphics.fill(63, 30, 86, 36, unopened);
+        graphics.fill(102, 63, 112, 69, 0xFF18191D);
+        graphics.fill(11, 56, 31, 76, 0xFF398452);
+        graphics.fill(37, 56, 57, 76, normal);
+        graphics.fill(63, 56, 103, 76, normal);
+        graphics.fill(111, 56, 122, 76, 0xFF9D4048);
+        graphics.fill(37, 23, 63, 43, 0xFF8055A0);
+        graphics.fill(69, 23, 89, 43, unopened);
+        graphics.fill(76, 86, 96, 106, 0xFFB17144);
+        graphics.fill(77, 45, 95, 52, normal);
+
+        check(graphics, 44, 65, 0xFF90F595);
+        check(graphics, 78, 65, 0xFFF4F7FC);
+        check(graphics, 48, 32, 0xFF90F595);
+        if (markers) {
+            graphics.fill(17, 64, 25, 71, 0xFF171D27);
+            graphics.fill(18, 65, 24, 70, 0xFFF2F6FC);
+            graphics.fill(20, 62, 22, 68, 0xFFF2F6FC);
+            graphics.fill(84, 67, 91, 74, 0xFF171D27);
+            graphics.fill(85, 68, 90, 73, 0xFF7DDCF6);
+        }
+    }
+
+    private static void check(GuiGraphicsExtractor graphics, int x, int y, int color) {
+        graphics.fill(x, y, x + 2, y + 2, color);
+        graphics.fill(x + 2, y + 2, x + 4, y + 4, color);
+        graphics.fill(x + 4, y, x + 6, y + 2, color);
+        graphics.fill(x + 6, y - 2, x + 8, y, color);
+    }
+
+    public record Bounds(int x, int y, int size) {
+        public boolean contains(double mouseX, double mouseY) {
+            return mouseX >= x && mouseX < x + size && mouseY >= y && mouseY < y + size;
+        }
+    }
+}

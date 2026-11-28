@@ -15,6 +15,7 @@ import net.minecraft.network.chat.Component;
 
 import java.net.URI;
 import java.util.function.Consumer;
+import java.util.function.Function;
 
 import static net.fabricmc.fabric.api.client.command.v2.ClientCommands.argument;
 import static net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal;
@@ -23,10 +24,11 @@ final class SpotifyCommands {
     private SpotifyCommands() {
     }
 
-    static void register(SpotifyConfig config, ActivitySync activity, Consumer<Screen> openScreen) {
+    static void register(SpotifyConfig config, ActivitySync activity, Consumer<Screen> openScreen,
+                         Function<Screen, Screen> mapSettings) {
         ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) -> {
             Command<FabricClientCommandSource> openSettings = context -> {
-                openScreen.accept(new SpotifySettingsScreen(config, activity));
+                openScreen.accept(new SpotifySettingsScreen(config, activity, mapSettings));
                 return 1;
             };
             var spotify = literal("spotify").executes(openSettings);
@@ -68,7 +70,11 @@ final class SpotifyCommands {
             spotify.then(literal("track").then(argument("player", StringArgumentType.word()).executes(context ->
                 showTrack(context.getSource(), activity, StringArgumentType.getString(context, "player")))));
 
-            dispatcher.register(literal("jonesmod").executes(openSettings).then(spotify));
+            dispatcher.register(literal("jonesmod").executes(openSettings).then(spotify)
+                .then(literal("dungeonmap").executes(context -> {
+                    openScreen.accept(mapSettings.apply(null));
+                    return 1;
+                })));
         });
     }
 

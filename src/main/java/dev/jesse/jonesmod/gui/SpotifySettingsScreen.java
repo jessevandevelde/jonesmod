@@ -11,6 +11,7 @@ import net.minecraft.network.chat.Component;
 
 import java.net.URI;
 import java.util.Objects;
+import java.util.function.Function;
 
 public final class SpotifySettingsScreen extends Screen {
     private static final int PANEL_HEIGHT = 204;
@@ -35,6 +36,7 @@ public final class SpotifySettingsScreen extends Screen {
 
     private final SpotifyConfig config;
     private final ActivitySync activity;
+    private final Function<Screen, Screen> mapSettings;
 
     private EditBox backend;
     private Button save;
@@ -58,10 +60,11 @@ public final class SpotifySettingsScreen extends Screen {
     private int contentLeft;
     private int contentRight;
 
-    public SpotifySettingsScreen(SpotifyConfig config, ActivitySync activity) {
+    public SpotifySettingsScreen(SpotifyConfig config, ActivitySync activity, Function<Screen, Screen> mapSettings) {
         super(Component.literal("jonesmod Settings"));
         this.config = config;
         this.activity = activity;
+        this.mapSettings = mapSettings;
         this.draft = config.backendUrl();
     }
 
@@ -79,6 +82,8 @@ public final class SpotifySettingsScreen extends Screen {
             () -> selectPage(Page.GENERAL));
         connectionPage = addButton("Connection", left + 6, top + 53, railWidth - 12, ButtonStyle.NAVIGATION,
             () -> selectPage(Page.CONNECTION));
+        addButton("Dungeon map", left + 6, top + 75, railWidth - 12, ButtonStyle.NAVIGATION,
+            () -> minecraft.setScreen(mapSettings.apply(this)));
         addButton("Close", contentRight - 46, top + 3, 46, ButtonStyle.ACTION, this::onClose);
 
         backend = new EditBox(font, contentLeft, top + 81, innerWidth - 44 - GAP, 18,
