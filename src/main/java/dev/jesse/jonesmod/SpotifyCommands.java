@@ -5,6 +5,8 @@ import com.mojang.brigadier.arguments.StringArgumentType;
 import dev.jesse.jonesmod.activity.ActivitySync;
 import dev.jesse.jonesmod.activity.NearbyPlayers;
 import dev.jesse.jonesmod.config.SpotifyConfig;
+import dev.jesse.jonesmod.config.DungeonMapConfig;
+import dev.jesse.jonesmod.dungeon.DungeonMap;
 import dev.jesse.jonesmod.dungeon.DungeonSecretSync;
 import dev.jesse.jonesmod.gui.SpotifySettingsScreen;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
@@ -26,7 +28,8 @@ final class SpotifyCommands {
     }
 
     static void register(SpotifyConfig config, ActivitySync activity, Consumer<Screen> openScreen,
-                         Function<Screen, Screen> mapSettings, DungeonSecretSync dungeonSync) {
+                         Function<Screen, Screen> mapSettings, DungeonSecretSync dungeonSync,
+                         DungeonMap dungeonMap, DungeonMapConfig dungeonConfig) {
         ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) -> {
             Command<FabricClientCommandSource> openSettings = context -> {
                 openScreen.accept(new SpotifySettingsScreen(config, activity, mapSettings));
@@ -73,10 +76,32 @@ final class SpotifyCommands {
 
             dispatcher.register(literal("jonesmod").executes(openSettings).then(spotify)
                 .then(dungeonSync.command())
-                .then(literal("dungeonmap").executes(context -> {
-                    openScreen.accept(mapSettings.apply(null));
-                    return 1;
-                })));
+                .then(literal("dungeonmap")
+                    .executes(context -> {
+                        openScreen.accept(mapSettings.apply(null));
+                        return 1;
+                    })
+                    .then(literal("status").executes(context -> {
+                        var source = context.getSource();
+                        return feedback(source, dungeonMap.splitStatus(source.getClient(),
+                            dungeonConfig.settings().enabled(), config.backendUrl()));
+                    }))
+                    .then(literal("test").executes(context -> {
+                        var source = context.getSource();
+                        return DungeonMap.testSplits(source.getClient(), activity, config.backendUrl(),
+                            message -> feedback(source, message));
+                    }))
+                    .then(literal("testclear").executes(context -> {
+                        var source = context.getSource();
+                        if (config.backendUrl().isBlank()) {
+                            return feedback(source, "Set the backend URL in /jonesmod.");
+                        }
+                        boolean sent = activity.planDungeonClear(source.getClient(), java.util.Map.of("check", true),
+                            result -> feedback(source, result.get("message").getAsString()),
+                            error -> feedback(source, error));
+                        return feedback(source, sent ? "Checking the clear priority backend."
+                            : "Backend busy. Try the check again shortly.");
+                    }))));
         });
     }
 

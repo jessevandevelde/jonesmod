@@ -51,16 +51,28 @@ public final class DungeonMapConfig {
 
     public record Settings(boolean enabled, boolean hideInBoss, boolean markers, boolean border,
                            int size, int opacity, Position position, boolean roomNames, boolean extraInfo,
-                           boolean automaticSecretSync) {
+                           boolean automaticSecretSync, ClearDisplay clear) {
         public static final int MIN_SIZE = 64;
         public static final int MAX_SIZE = 192;
         public static final Settings DEFAULT = new Settings(true, false, true, true, 128, 72, Position.DEFAULT,
-            false, false, false);
+            false, false, false, ClearDisplay.DEFAULT);
 
         public Settings {
             size = size == 0 ? 128 : Math.clamp(size, MIN_SIZE, MAX_SIZE);
             opacity = Math.clamp(opacity, 0, 100);
             position = position == null ? Position.DEFAULT : position;
+            clear = clear == null ? ClearDisplay.DEFAULT : clear;
+        }
+    }
+
+    public record ClearDisplay(boolean splitPredictions, boolean enabled, boolean predicted, boolean teammates,
+                               boolean urgent, boolean routes, boolean objective, boolean confidence,
+                               boolean debug, boolean history, boolean soloTesting) {
+        public static final ClearDisplay DEFAULT = new ClearDisplay(true, false, true, true, true, false, true,
+            false, false, false, false);
+
+        public boolean priorityEnabled() {
+            return enabled || soloTesting;
         }
     }
 

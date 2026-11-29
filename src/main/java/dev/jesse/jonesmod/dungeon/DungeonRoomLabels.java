@@ -280,7 +280,7 @@ final class DungeonRoomLabels {
                 : RoomLabelLayout.fit(room.name(), progress, area, lineHeight, measure);
             var markerText = progress == null ? null
                 : RoomLabelLayout.fit(null, progress, markerArea, lineHeight, measure);
-            labels.add(new Label(cells, room == null ? null : room.name(), markerArea, text, markerText, status));
+            labels.add(new Label(cells, base, room, secretCount, markerArea, text, markerText, status));
         }
     }
 
@@ -310,7 +310,7 @@ final class DungeonRoomLabels {
             }
             int cell = Long.numberOfTrailingZeros(label.cells);
             String location = gridLocation(cell);
-            String room = label.name == null ? "Room " + location : label.name + " (" + location + ")";
+            String room = label.room == null ? "Room " + location : label.room.name() + " (" + location + ")";
             statuses.add(room + " " + label.markerText.progress());
             listedCells |= label.cells;
         }
@@ -326,9 +326,37 @@ final class DungeonRoomLabels {
         return statuses;
     }
 
-    private static String gridLocation(int cell) {
+    static String gridLocation(int cell) {
         char column = (char) ('A' + cell % GRID_SIZE);
         return Character.toString(column) + (cell / GRID_SIZE + 1);
+    }
+
+    List<ClearRoom> clearRooms(long revealed) {
+        var result = new ArrayList<ClearRoom>();
+        for (var label : labels) {
+            long cells = label.cells & revealed;
+            int group = Long.numberOfTrailingZeros(cells);
+            var count = label.secrets;
+            boolean complete = label.status == GREEN_CHECK;
+            boolean clear = complete || label.status == WHITE_CHECK;
+            String type = switch (label.base) {
+                case 18 -> "blood";
+                case 30 -> "entrance";
+                case 62 -> "trap";
+                case 66 -> "puzzle";
+                case 74, 122 -> "miniboss";
+                case 82 -> "fairy";
+                default -> "standard";
+            };
+            Integer total = count != null ? Integer.valueOf(count.total()) :
+                label.room == null ? null : Integer.valueOf(label.room.secrets());
+            Integer found = count == null ? null : count.found();
+            for (; cells != 0; cells &= cells - 1) {
+                result.add(new ClearRoom(Long.numberOfTrailingZeros(cells), group,
+                    label.room == null ? "" : label.room.name(), type, clear, complete, found, total));
+            }
+        }
+        return result;
     }
 
     static String progress(RoomDefinition room, SecretCount reported, boolean complete) {
@@ -491,8 +519,12 @@ final class DungeonRoomLabels {
     }
 
     private record Mask(int x, int z, int background) {}
-    private record Label(long cells, String name, RoomLabelLayout.Area area, RoomLabelLayout.Text text,
+    private record Label(long cells, int base, RoomDefinition room, SecretCount secrets,
+                         RoomLabelLayout.Area area, RoomLabelLayout.Text text,
                          RoomLabelLayout.Text markerText, int status) {}
+
+    record ClearRoom(int cell, int group, String name, String type, boolean clear, boolean complete,
+                     Integer found, Integer total) {}
 
     record RoomDefinition(String name, int secrets) {}
 

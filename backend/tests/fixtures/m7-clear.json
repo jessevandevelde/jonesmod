@@ -1,0 +1,21 @@
+{
+  "opening": {
+    "entrance": 4,
+    "revealed": "c20821e5f",
+    "unexplored": "000010120",
+    "doors": "000000000102400",
+    "blood": "000000000"
+  },
+  "branching": {
+    "entrance": 0,
+    "revealed": "000000047",
+    "unexplored": "000000188",
+    "doors": "000000000002027",
+    "blood": "000000000"
+  },
+  "splits": [
+    {"cell": 8, "origin": 2, "expectedRooms": 6, "region": 8, "confidence": 0.75},
+    {"cell": 16, "origin": 10, "expectedRooms": 4, "region": 16, "confidence": 0.65},
+    {"cell": 24, "origin": 18, "expectedRooms": 2, "region": 24, "confidence": 0.55}
+  ]
+}

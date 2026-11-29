@@ -14,7 +14,7 @@ final readonly class MinecraftAuth
     {
     }
 
-    public function requirePlayer(): AuthenticatedPlayer
+    public function requirePlayer(string $bucket = 'player'): AuthenticatedPlayer
     {
         $authorization = $_SERVER['HTTP_AUTHORIZATION'] ?? $_SERVER['REDIRECT_HTTP_AUTHORIZATION'] ?? '';
         if (!preg_match('/^Bearer ([a-f0-9]{64})$/D', $authorization, $matches)) {
@@ -27,7 +27,7 @@ final readonly class MinecraftAuth
             throw new ApiError(401, 'minecraft_session_expired');
         }
 
-        $this->limits->check('player:' . $uuid, 30, 60);
+        $this->limits->check($bucket . ':' . $uuid, 30, 60);
 
         return new AuthenticatedPlayer($uuid, $hash);
     }

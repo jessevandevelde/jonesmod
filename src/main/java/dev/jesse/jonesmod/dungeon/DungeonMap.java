@@ -1,5 +1,7 @@
 package dev.jesse.jonesmod.dungeon;
 
+import dev.jesse.jonesmod.activity.ActivitySync;
+import dev.jesse.jonesmod.config.DungeonMapConfig.ClearDisplay;
 import dev.jesse.jonesmod.config.DungeonMapConfig.Settings;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -21,6 +23,7 @@ import net.minecraft.world.phys.AABB;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.Consumer;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
 
@@ -28,6 +31,8 @@ public final class DungeonMap {
     private static final Pattern FLOOR = Pattern.compile("The\\s+Catacombs\\s*\\(\\s*([FM][0-7]|Entrance|E)\\s*\\)",
         Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CHARACTER_CLASS);
     private static final Pattern FORMATTING = Pattern.compile("(?i)\u00a7[0-9A-FK-OR]");
+    private static final Pattern PARTY_SIZE = Pattern.compile(
+        "(?i)^(?:dungeon\\s+)?party(?: members)?\\s*[:(]\\s*([1-5])\\s*\\)?\\s*:?$");
     private static final int MAP_SLOT = 8;
     private static final BlockPos CATACOMBS_SPAWN = new BlockPos(0, 100, 0);
     // Hypixel's dungeon map ID when the hotbar stack does not expose its map component.
@@ -47,11 +52,15 @@ public final class DungeonMap {
     private final DungeonMapMarkers markers = new DungeonMapMarkers();
     private final DungeonRoomLabels roomLabels = new DungeonRoomLabels();
     private final DungeonMapStats stats = new DungeonMapStats();
-    private final View mapOnly = new View(renderState, null, roomLabels, stats);
-    private final View mapWithMarkers = new View(renderState, markers, roomLabels, stats);
+    private final DungeonSplitOverlay splits = new DungeonSplitOverlay();
+    private final DungeonClearOverlay clear = new DungeonClearOverlay();
+    private final View mapOnly = new View(renderState, null, roomLabels, stats, splits, clear);
+    private final View mapWithMarkers = new View(renderState, markers, roomLabels, stats, splits, clear);
     private ClientLevel level;
     private MapId mapId;
     private boolean inBoss;
+    private int currentFloor = -1;
+    private String currentFloorLabel;
     private ServerTransfer pendingTransfer;
     private String transferInstance;
     private String transferFloor;
@@ -67,6 +76,7 @@ public final class DungeonMap {
             levelJoinedAt = System.nanoTime();
             transferInstance = null;
             transferFloor = null;
+            currentFloorLabel = null;
             if (countdownLevel != client.level) {
                 countdownLevel = null;
             }
@@ -77,6 +87,7 @@ public final class DungeonMap {
             markers.update(null);
             roomLabels.reset();
             stats.reset();
+            splits.reset();
         }
         level = client.level;
         inBoss = false;
@@ -90,8 +101,14 @@ public final class DungeonMap {
         var scoreboard = level.getScoreboard();
         var team = client.player.getTeam();
         var teamSlot = team == null ? null : DisplaySlot.teamColorToSlot(team.getColor());
+        bindTransfer();
         String floorLabel = floorLabel(scoreboard, teamSlot);
+        if (floorLabel == null) {
+            floorLabel = transferFloor;
+        }
+        currentFloorLabel = floorLabel;
         int floor = floorNumber(floorLabel);
+        currentFloor = floor;
         ItemStack hotbarMap = client.player.getInventory().getItem(MAP_SLOT);
         boolean magicalMap = isMagicalMap(hotbarMap);
         var respawn = level.getRespawnData();
@@ -124,6 +141,57 @@ public final class DungeonMap {
         }
     }
 
+    public void updateSplits(Minecraft client, Settings settings, ActivitySync backend, String endpoint) {
+        boolean active = settings.enabled() && settings.clear().priorityEnabled() && runActive(client);
+        clear.reset(active ? client.level : null, endpoint);
+        if (active) {
+            var available = !inBoss ? availableMapId() : null;
+            clear.tick(client, backend, endpoint, this, settings.clear(),
+                available == null ? null : level.getMapData(available), markers.projection(), finishedLevel == level);
+        }
+        if (!settings.clear().splitPredictions() || !settings.clear().predicted()
+            || splitBlocker(client, settings.enabled(), endpoint) != null
+            || (active && clear.hasResult())) {
+            splits.reset();
+            return;
+        }
+        var available = availableMapId();
+        splits.tick(client, backend, endpoint, available == null ? null : level.getMapData(available),
+            markers.projection());
+    }
+
+    private String splitBlocker(Minecraft client, boolean enabled, String endpoint) {
+        if (!enabled) {
+            return "Dungeon map is disabled.";
+        }
+        if (endpoint.isBlank()) {
+            return "Set the backend URL in /jonesmod.";
+        }
+        if (!runActive(client) || inBoss || finishedLevel == level) {
+            return "Enter a dungeon and stay in the exploration area.";
+        }
+        if (currentFloor >= 0 && currentFloor != 7) {
+            return "Split predictions are enabled for F7/M7.";
+        }
+        return null;
+    }
+
+    public String splitStatus(Minecraft client, boolean enabled, String endpoint) {
+        if (clear.hasResult()) {
+            return clear.status();
+        }
+        String blocker = splitBlocker(client, enabled, endpoint);
+        return (blocker == null ? splits.status() : blocker) + " " + clear.status();
+    }
+
+    public static int testSplits(Minecraft client, ActivitySync backend, String endpoint, Consumer<String> feedback) {
+        if (endpoint.isBlank()) {
+            feedback.accept("Set the backend URL in /jonesmod.");
+            return 0;
+        }
+        return DungeonSplitOverlay.test(client, backend, feedback);
+    }
+
     public void onMessage(Minecraft client, Component message) {
         String line = FORMATTING.matcher(message.getString()).replaceAll("");
         String instance = DungeonRunIdentity.transferInstance(line);
@@ -145,6 +213,10 @@ public final class DungeonMap {
                 expectedStart = now + TimeUnit.SECONDS.toNanos(countdown);
             }
         }
+        if (client.level != null && onHypixel(client)) {
+            String notice = line.strip();
+            clear.observeMessage(client.level, notice);
+        }
         if (mapId != null && level == client.level) {
             if (line.stripLeading().startsWith("Team Score:")) {
                 finishedLevel = level;
@@ -164,6 +236,50 @@ public final class DungeonMap {
         return mapId != null && level == client.level && client.player != null;
     }
 
+    int dungeonPartySize(Minecraft client) {
+        // Hypixel's dungeon tab header gives the roster size even with a replaced sidebar.
+        var connection = client.getConnection();
+        if (connection != null) {
+            for (var entry : connection.getListedOnlinePlayers()) {
+                var name = entry.getTabListDisplayName();
+                if (name != null) {
+                    var size = PARTY_SIZE.matcher(scoreText(name.getString()).strip());
+                    if (size.matches()) {
+                        return Integer.parseInt(size.group(1));
+                    }
+                }
+            }
+        }
+        var scoreboard = level.getScoreboard();
+        var team = client.player.getTeam();
+        var slot = team == null ? null : DisplaySlot.teamColorToSlot(team.getColor());
+        var sidebar = slot == null ? null : scoreboard.getDisplayObjective(slot);
+        if (sidebar != null && sidebarLines(scoreboard, sidebar).stream().anyMatch(DungeonMap::soloLine)) {
+            return 1;
+        }
+        sidebar = scoreboard.getDisplayObjective(DisplaySlot.SIDEBAR);
+        if ((sidebar != null && sidebarLines(scoreboard, sidebar).stream().anyMatch(DungeonMap::soloLine))
+            || scoreboard.getPlayerTeams().stream().anyMatch(entry ->
+                soloLine(entry.getPlayerPrefix().getString() + entry.getPlayerSuffix().getString()))) {
+            return 1;
+        }
+        return 0;
+    }
+
+    private static boolean soloLine(String line) {
+        return scoreText(line).strip().equalsIgnoreCase("Solo");
+    }
+
+    private static final Pattern SCORE_GLYPHS = Pattern.compile("[^\\x20-\\x7e]");
+
+    private static String scoreText(String line) {
+        return SCORE_GLYPHS.matcher(FORMATTING.matcher(line).replaceAll("").replace('\u00a0', ' ')).replaceAll("");
+    }
+
+    String currentFloorLabel() {
+        return currentFloorLabel;
+    }
+
     DungeonRunIdentity runIdentity(Minecraft client) {
         if (!runActive(client) || finishedLevel == level) {
             return null;
@@ -171,26 +287,11 @@ public final class DungeonMap {
         Scoreboard scoreboard = level.getScoreboard();
         var team = client.player.getTeam();
         var teamSlot = team == null ? null : DisplaySlot.teamColorToSlot(team.getColor());
-        String floor = floorLabel(scoreboard, teamSlot);
-        if (transferInstance == null && pendingTransfer != null) {
-            long window = TimeUnit.SECONDS.toNanos(15);
-            if (Math.abs(pendingTransfer.observedAt() - levelJoinedAt) <= window
-                && (pendingTransfer.level() != level || pendingTransfer.observedAt() >= levelJoinedAt)) {
-                transferInstance = pendingTransfer.instance();
-                transferFloor = pendingTransfer.floor();
-                pendingTransfer = null;
-            }
-        }
-        int countdownElapsed = elapsedFromCountdown();
+        String floor = currentFloorLabel;
         var lines = new ArrayList<String>();
-        // Team prefixes and suffixes retain the scoreboard values when a mod replaces the visible sidebar.
         for (PlayerTeam scoreboardTeam : scoreboard.getPlayerTeams()) {
-            String line = FORMATTING.matcher(scoreboardTeam.getPlayerPrefix().getString()
-                + scoreboardTeam.getPlayerSuffix().getString()).replaceAll("");
-            if (floor == null) {
-                floor = floorInLine(line);
-            }
-            lines.add(line);
+            lines.add(scoreText(scoreboardTeam.getPlayerPrefix().getString()
+                + scoreboardTeam.getPlayerSuffix().getString()));
         }
         var objective = scoreboard.getDisplayObjective(DisplaySlot.SIDEBAR);
         if (objective != null) {
@@ -200,8 +301,18 @@ public final class DungeonMap {
         if (objective != null && teamSlot != DisplaySlot.SIDEBAR) {
             lines.addAll(sidebarLines(scoreboard, objective));
         }
-        return DungeonRunIdentity.fromSidebar(floor != null ? floor : transferFloor, lines, transferInstance,
-            countdownElapsed);
+        return DungeonRunIdentity.fromSidebar(floor, lines, transferInstance, elapsedFromCountdown());
+    }
+
+    private void bindTransfer() {
+        if (transferInstance == null && pendingTransfer != null) {
+            long window = TimeUnit.SECONDS.toNanos(15);
+            if (pendingTransfer.level() != level && Math.abs(pendingTransfer.observedAt() - levelJoinedAt) <= window) {
+                transferInstance = pendingTransfer.instance();
+                transferFloor = pendingTransfer.floor();
+                pendingTransfer = null;
+            }
+        }
     }
 
     private int elapsedFromCountdown() {
@@ -244,26 +355,41 @@ public final class DungeonMap {
         private final DungeonMapMarkers markers;
         private final DungeonRoomLabels roomLabels;
         private final DungeonMapStats stats;
+        private final DungeonSplitOverlay splits;
+        private final DungeonClearOverlay clear;
 
-        private View(MapRenderState map, DungeonMapMarkers markers, DungeonRoomLabels roomLabels, DungeonMapStats stats) {
+        private View(MapRenderState map, DungeonMapMarkers markers, DungeonRoomLabels roomLabels,
+                     DungeonMapStats stats, DungeonSplitOverlay splits, DungeonClearOverlay clear) {
             this.map = map;
             this.markers = markers;
             this.roomLabels = roomLabels;
             this.stats = stats;
+            this.splits = splits;
+            this.clear = clear;
         }
 
         DungeonMapStats.Lines stats() {
             return stats.lines();
         }
 
-        void draw(GuiGraphicsExtractor graphics, boolean showRoomNames) {
+        Component objective(ClearDisplay options) {
+            return clear.objectiveLine(options);
+        }
+
+        Component reason() {
+            return clear.reasonLine();
+        }
+
+        void draw(GuiGraphicsExtractor graphics, boolean showRoomNames, ClearDisplay options) {
             graphics.map(map);
             roomLabels.drawMasks(graphics);
             if (markers != null) {
                 markers.draw(graphics);
             }
             graphics.nextStratum();
+            splits.draw(graphics);
             roomLabels.draw(graphics, Minecraft.getInstance().font, showRoomNames);
+            clear.draw(graphics, options);
         }
     }
 
@@ -306,7 +432,16 @@ public final class DungeonMap {
                 return teamFloor;
             }
         }
-        return floorInSidebar(scoreboard, DisplaySlot.SIDEBAR);
+        String floor = floorInSidebar(scoreboard, DisplaySlot.SIDEBAR);
+        if (floor == null) {
+            for (var team : scoreboard.getPlayerTeams()) {
+                floor = floorInLine(team.getPlayerPrefix().getString() + team.getPlayerSuffix().getString());
+                if (floor != null) {
+                    break;
+                }
+            }
+        }
+        return floor;
     }
 
     private static String floorInSidebar(Scoreboard scoreboard, DisplaySlot slot) {
@@ -327,7 +462,7 @@ public final class DungeonMap {
     }
 
     private static String floorInLine(String line) {
-        var match = FLOOR.matcher(line);
+        var match = FLOOR.matcher(scoreText(line));
         return match.find() && !line.toLowerCase(Locale.ROOT).contains("queue")
             ? match.group(1).toUpperCase(Locale.ROOT) : null;
     }

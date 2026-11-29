@@ -54,7 +54,7 @@ final readonly class DungeonRoomController
         )];
     }
 
-    private function matchRun(mixed $instance, mixed $elapsed, int $now): ?string
+    public function matchRun(mixed $instance, mixed $elapsed, int $now): ?string
     {
         $instance = Request::hex($instance, 64);
         if (!is_int($elapsed) || $elapsed < 0 || $elapsed > 14400) {

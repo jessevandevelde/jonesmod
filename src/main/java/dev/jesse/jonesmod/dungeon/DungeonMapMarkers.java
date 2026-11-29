@@ -27,6 +27,7 @@ final class DungeonMapMarkers {
     private long nextCalibration;
     private int floor;
     private DungeonMapProjection projection;
+    private boolean localAligned;
     private Marker localMarker;
 
     void update(MapItemSavedData data) {
@@ -44,11 +45,13 @@ final class DungeonMapMarkers {
             lastUpdate = 0;
             updateInterval = DEFAULT_UPDATE_NS;
             projection = null;
+            localAligned = false;
             nextCalibration = 0;
         }
         if (this.floor != floor) {
             this.floor = floor;
             projection = null;
+            localAligned = false;
             nextCalibration = 0;
         }
         localMarker = null;
@@ -82,16 +85,17 @@ final class DungeonMapMarkers {
                 markers.get(i).snap();
             }
         }
-        if (inBoss || localMarker == null || player == null || player.isSpectator()) {
+        if (inBoss || player == null || player.isSpectator()) {
             localMarker = null;
             return;
         }
-        if (projection == null && (nextCalibration == 0 || now - nextCalibration >= 0)) {
+        if (!localAligned && (nextCalibration == 0 || now - nextCalibration >= 0)) {
             nextCalibration = now + DEFAULT_UPDATE_NS;
             var candidate = DungeonMapProjection.calibrate(data.colors, floor);
-            if (candidate != null && Math.abs(candidate.x(player.getX()) - localMarker.x) <= 10
-                && Math.abs(candidate.z(player.getZ()) - localMarker.y) <= 10) {
+            if (candidate != null) {
                 projection = candidate;
+                localAligned = localMarker != null && Math.abs(candidate.x(player.getX()) - localMarker.x) <= 10
+                    && Math.abs(candidate.z(player.getZ()) - localMarker.y) <= 10;
             }
         }
     }
@@ -113,7 +117,7 @@ final class DungeonMapMarkers {
             float x = Mth.lerp(progress, marker.startX, marker.x);
             float y = Mth.lerp(progress, marker.startY, marker.y);
             float angle = Mth.lerp(progress, marker.startAngle, marker.angle);
-            if (marker == localMarker && projection != null && client.player != null) {
+            if (marker == localMarker && localAligned && client.player != null) {
                 var player = client.player;
                 float liveX = projection.x(Mth.lerp(partialTick, player.xOld, player.getX()));
                 float liveZ = projection.z(Mth.lerp(partialTick, player.zOld, player.getZ()));

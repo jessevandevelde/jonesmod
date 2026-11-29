@@ -50,7 +50,7 @@ public final class DungeonMapPositionScreen extends Screen {
         DungeonMapHud.draw(graphics, bounds, preview, dungeonMap.mapForDisplay(minecraft, false, preview.markers()));
         if (dragging || bounds.contains(mouseX, mouseY)) {
             graphics.outline(bounds.x(), bounds.y(), bounds.size(), DungeonMapHud.height(bounds.size(),
-                preview.extraInfo()), 0xFF9ED9E4);
+                preview), 0xFF9ED9E4);
         }
         graphics.centeredText(font, title, width / 2, height - 39, 0xFFFFFFFF);
         super.extractRenderState(graphics, mouseX, mouseY, partialTick);
@@ -113,6 +113,6 @@ public final class DungeonMapPositionScreen extends Screen {
     private Settings preview() {
         return new Settings(settings.enabled(), settings.hideInBoss(), settings.markers(), settings.border(),
             settings.size(), settings.opacity(), position, settings.roomNames(), settings.extraInfo(),
-            settings.automaticSecretSync());
+            settings.automaticSecretSync(), settings.clear());
     }
 }

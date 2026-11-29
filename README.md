@@ -65,6 +65,17 @@ Use HTTPS end to end when supported by your hosting provider. Avoid retaining au
 
 See the [Vercel PHP container guide](https://vercel.com/kb/guide/deploy-php-on-vercel-with-docker).
 
+### M7 clear priority
+
+For an existing local or Aiven database, import [the M7 migration](backend/database/dungeon_clear.sql) as a database administrator before using or deploying the new API. Then deploy the updated Container build using the existing Vercel settings above. The migration adds the shared run cache and optional history tables.
+
+From the project root on Windows:
+
+- Run the replay and benchmark using `C:\xampp\php\php.exe -n backend/tests/dungeon_clear.php`. Add `--debug` to see a fixture's scoring factors and assignments.
+- Start the local PHP backend and MariaDB with `.\backend\bin\start-local.ps1`. In a second PowerShell terminal, import the migration with `Get-Content .\backend\database\dungeon_clear.sql | & C:\xampp\mysql\bin\mysql.exe '--defaults-file=run/backend/mysql-admin.ini' jonesmod`.
+- Build with `.\gradlew.bat build`. Close Minecraft and run `.\Install-Jonesmod.ps1` to reinstall.
+- Open `/jonesmod dungeonmap` and choose **Clear priority**. Turn on **M7 party priority**. Use `/jonesmod dungeonmap status` for live readiness and **Debug** for scoring details in the client log. `/jonesmod dungeonmap test` sends a fixed layout to the split prediction endpoint.
+
 ### Spotify application settings and limits
 
 - In the [Spotify Developer Dashboard](https://developer.spotify.com/dashboard), create a Web API app and register the exact callback URL, such as `https://music.example.com/v1/spotify/callback`. Copy its client ID and secret into the private backend configuration. jonesmod uses [Authorization Code flow](https://developer.spotify.com/documentation/web-api/tutorials/code-flow) and requests only [`user-read-currently-playing`](https://developer.spotify.com/documentation/web-api/reference/get-the-users-currently-playing-track).

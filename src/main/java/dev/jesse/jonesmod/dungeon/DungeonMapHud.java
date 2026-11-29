@@ -38,20 +38,18 @@ public final class DungeonMapHud {
 
     public static Bounds bounds(int width, int height, Settings settings) {
         int availableHeight = height - 2 * MARGIN;
-        if (settings.extraInfo()) {
-            availableHeight = availableHeight * MAP_SIZE / (MAP_SIZE + FOOTER_HEIGHT);
-        }
+        availableHeight = availableHeight * MAP_SIZE / (MAP_SIZE + footer(settings));
         int size = Math.clamp(Math.min(width - 2 * MARGIN, availableHeight), 1, settings.size());
         return new Bounds(
             MARGIN + (int) Math.round(settings.position().x() * available(width, size)),
-            MARGIN + (int) Math.round(settings.position().y() * available(height, height(size, settings.extraInfo()))),
+            MARGIN + (int) Math.round(settings.position().y() * available(height, height(size, settings))),
             size
         );
     }
 
     public static Position position(int width, int height, Bounds bounds, double x, double y, Settings settings) {
         int horizontal = available(width, bounds.size());
-        int vertical = available(height, height(bounds.size(), settings.extraInfo()));
+        int vertical = available(height, height(bounds.size(), settings));
         return new Position(
             horizontal == 0 ? settings.position().x() : (x - MARGIN) / horizontal,
             vertical == 0 ? settings.position().y() : (y - MARGIN) / vertical
@@ -62,7 +60,7 @@ public final class DungeonMapHud {
         int x = bounds.x();
         int y = bounds.y();
         int endX = x + bounds.size();
-        int height = height(bounds.size(), settings.extraInfo());
+        int height = height(bounds.size(), settings);
         int endY = y + height;
         int alpha = Math.round(settings.opacity() * 255 / 100f);
         graphics.fill(x, y, endX, endY, (alpha << 24) | 0x10151D);
@@ -75,7 +73,7 @@ public final class DungeonMapHud {
             if (map == null) {
                 drawExample(graphics, settings.markers(), settings.roomNames());
             } else {
-                map.draw(graphics, settings.roomNames());
+                map.draw(graphics, settings.roomNames(), settings.clear());
             }
         } finally {
             pose.popMatrix();
@@ -91,6 +89,21 @@ public final class DungeonMapHud {
             pose.popMatrix();
         }
 
+        if (map != null && settings.clear().priorityEnabled() && settings.clear().objective()) {
+            Component objective = map.objective(settings.clear());
+            if (objective != null) {
+                int start = MAP_SIZE + (settings.extraInfo() ? FOOTER_HEIGHT : 0);
+                pose.pushMatrix();
+                pose.translate(x, y).scale(bounds.size() / (float) MAP_SIZE);
+                drawStatLine(graphics, objective, start + 3);
+                Component reason = map.reason();
+                if (reason != null) {
+                    drawStatLine(graphics, reason, start + 12);
+                }
+                pose.popMatrix();
+            }
+        }
+
         if (settings.border()) {
             graphics.outline(x, y, bounds.size(), height, 0xCC748193);
         }
@@ -98,6 +111,31 @@ public final class DungeonMapHud {
 
     public static int height(int size, boolean extraInfo) {
         return extraInfo ? size + Math.ceilDiv(size * FOOTER_HEIGHT, MAP_SIZE) : size;
+    }
+
+    public static int height(int size, Settings settings) {
+        return size + Math.ceilDiv(size * footer(settings), MAP_SIZE);
+    }
+
+    private static int footer(Settings settings) {
+        return (settings.extraInfo() ? FOOTER_HEIGHT : 0)
+            + (settings.clear().priorityEnabled() && settings.clear().objective() ? FOOTER_HEIGHT : 0);
+    }
+
+    public static void drawSplitPreview(GuiGraphicsExtractor graphics, Bounds bounds, Settings settings) {
+        var pose = graphics.pose();
+        pose.pushMatrix();
+        try {
+            pose.translate(bounds.x(), bounds.y()).scale(bounds.size() / (float) MAP_SIZE);
+            graphics.fill(0, 0, MAP_SIZE, MAP_SIZE + FOOTER_HEIGHT, 0xFF10151D);
+            drawExample(graphics, settings.markers(), settings.roomNames());
+            graphics.nextStratum();
+            DungeonClearOverlay.drawSelectedSplit(graphics, 69, 23, 20);
+            drawStatLine(graphics, Component.literal("split exploration · ~5 rooms"), MAP_SIZE + 3);
+            drawStatLine(graphics, Component.literal("Unoccupied unexplored area"), MAP_SIZE + 12);
+        } finally {
+            pose.popMatrix();
+        }
     }
 
     private static void drawStatLine(GuiGraphicsExtractor graphics, Component line, int y) {

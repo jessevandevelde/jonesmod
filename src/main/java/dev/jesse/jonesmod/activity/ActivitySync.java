@@ -56,6 +56,25 @@ public final class ActivitySync {
         return true;
     }
 
+    public boolean predictDungeonSplits(Minecraft client, Object observations, Consumer<JsonObject> received,
+                                        Consumer<String> failed) {
+        return dungeonRequest(client, "dungeon/splits", observations, received, failed);
+    }
+
+    public boolean planDungeonClear(Minecraft client, Object observations, Consumer<JsonObject> received,
+                                    Consumer<String> failed) {
+        return dungeonRequest(client, "dungeon/clear", observations, received, failed);
+    }
+
+    private boolean dungeonRequest(Minecraft client, String route, Object observations, Consumer<JsonObject> received,
+                                   Consumer<String> failed) {
+        if (api == null || busy || System.nanoTime() < backendBackoffUntil) {
+            return false;
+        }
+        run(client, token -> api.post(route, token, observations), received, failed, true);
+        return true;
+    }
+
     public void tick(Minecraft client) {
         if (api == null) {
             return;
@@ -187,6 +206,11 @@ public final class ActivitySync {
 
     private void run(Minecraft client, Function<String, CompletableFuture<JsonObject>> request,
                      Consumer<JsonObject> success, Consumer<String> failed) {
+        run(client, request, success, failed, false);
+    }
+
+    private void run(Minecraft client, Function<String, CompletableFuture<JsonObject>> request,
+                     Consumer<JsonObject> success, Consumer<String> failed, boolean optionalRoute) {
         busy = true;
         session.get(client, api).thenCompose(request).thenAcceptAsync(success, client)
             .whenCompleteAsync((ignored, error) -> {
@@ -197,6 +221,11 @@ public final class ActivitySync {
                 Throwable cause = error.getCause() == null ? error : error.getCause();
                 int delay = 15;
                 if (cause instanceof ApiFailure failure) {
+                    if (optionalRoute && failure.status() != 401) {
+                        failed.accept(failure.status() == 404 ? "This backend does not have that dungeon endpoint."
+                            : "Dungeon request failed (HTTP " + failure.status() + ").");
+                        return;
+                    }
                     if (failure.status() == 401) {
                         session.clear();
                     }
@@ -204,7 +233,9 @@ public final class ActivitySync {
                 }
                 backendBackoffUntil = System.nanoTime() + TimeUnit.SECONDS.toNanos(delay);
                 if (failed != null) {
-                    failed.accept("Backend unavailable or Minecraft account could not be verified.");
+                    failed.accept(optionalRoute && cause instanceof ApiFailure failure
+                        ? "Dungeon authentication failed (HTTP " + failure.status() + ")."
+                        : "Backend unavailable or Minecraft account could not be verified.");
                 }
             }, client);
     }

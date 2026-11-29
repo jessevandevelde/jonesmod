@@ -33,15 +33,22 @@ public final class JonesModClient implements ClientModInitializer {
                 dungeonMap.onMessage(Minecraft.getInstance(), message);
             }
         });
+        ClientReceiveMessageEvents.GAME_CANCELED.register((message, overlay) -> {
+            if (!overlay) {
+                dungeonMap.onMessage(Minecraft.getInstance(), message);
+            }
+        });
         renderer = new ListeningWidgetRenderer(config);
         activity = new ActivitySync(config);
         var dungeonSync = new DungeonSecretSync(activity, config, dungeonConfig, dungeonMap);
         SpotifyCommands.register(config, activity, screen -> requestedScreen = screen,
-            parent -> new DungeonMapSettingsScreen(parent, dungeonConfig, dungeonMap), dungeonSync);
+            parent -> new DungeonMapSettingsScreen(parent, dungeonConfig, dungeonMap), dungeonSync,
+            dungeonMap, dungeonConfig);
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             activity.tick(client);
             dungeonMap.tick(client, dungeonConfig.settings());
             dungeonSync.tick(client);
+            dungeonMap.updateSplits(client, dungeonConfig.settings(), activity, config.backendUrl());
             if (requestedScreen != null && client.screen == null) {
                 Screen screen = requestedScreen;
                 requestedScreen = null;

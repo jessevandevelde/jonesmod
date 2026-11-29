@@ -19,4 +19,19 @@ final readonly class Queries
         $statement->execute($parameters);
         return $statement;
     }
+
+    public function transaction(callable $operation): mixed
+    {
+        $this->pdo->beginTransaction();
+        try {
+            $result = $operation();
+            $this->pdo->commit();
+            return $result;
+        } catch (\Throwable $error) {
+            if ($this->pdo->inTransaction()) {
+                $this->pdo->rollBack();
+            }
+            throw $error;
+        }
+    }
 }

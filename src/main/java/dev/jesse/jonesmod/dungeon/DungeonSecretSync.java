@@ -232,7 +232,7 @@ public final class DungeonSecretSync {
         map.roomLabels().replaceSharedSecrets(List.of());
     }
 
-    private static String hashScope(String identity) {
+    static String hashScope(String identity) {
         try {
             var digest = MessageDigest.getInstance("SHA-256");
             return HexFormat.of().formatHex(digest.digest(identity.getBytes(StandardCharsets.US_ASCII)));

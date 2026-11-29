@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Jonesmod\Config;
 use Jonesmod\Controllers\ActivityController;
+use Jonesmod\Controllers\DungeonClearController;
 use Jonesmod\Controllers\DungeonRoomController;
 use Jonesmod\Controllers\MinecraftController;
 use Jonesmod\Controllers\SpotifyController;
@@ -17,6 +18,8 @@ use Jonesmod\Http\Request;
 use Jonesmod\Http\Upstream;
 use Jonesmod\Middleware\MinecraftAuth;
 use Jonesmod\Middleware\RateLimiter;
+use Jonesmod\Services\DungeonRoomPredictor;
+use Jonesmod\Services\DungeonSplitPredictor;
 use Jonesmod\Services\Playback;
 use Jonesmod\Services\SpotifyClient;
 use Jonesmod\Services\TokenVault;
@@ -71,6 +74,15 @@ try {
         'POST /v1/dungeon/rooms' => (static function () use ($auth, $db): array {
             $auth->requirePlayer();
             return (new DungeonRoomController($db))->sync();
+        })(),
+        'POST /v1/dungeon/predict' => (static function () use ($auth): array {
+            $auth->requirePlayer();
+            return (new DungeonRoomPredictor())->predict(Request::json()['observed'] ?? null);
+        })(),
+        'POST /v1/dungeon/clear' => (new DungeonClearController($db))->sync($auth->requirePlayer('dungeon_clear')),
+        'POST /v1/dungeon/splits' => (static function () use ($auth): array {
+            $auth->requirePlayer('dungeon_splits');
+            return (new DungeonSplitPredictor())->predict(Request::json());
         })(),
         default => throw new ApiError(404, 'not_found'),
     };

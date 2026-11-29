@@ -91,7 +91,11 @@ public final class DungeonMapSettingsScreen extends Screen {
             })));
         toggle("Auto-sync dungeon secrets", left, 20 + ROW * 6, controlWidth, automaticSecretSync,
             value -> automaticSecretSync = value);
-        button("Done", left, 20 + ROW * 7, controlWidth, this::onClose);
+        button("Clear priority", left, 20 + ROW * 7, half, () -> {
+            save();
+            minecraft.setScreen(new DungeonClearSettingsScreen(this, config));
+        });
+        button("Done", right, 20 + ROW * 7, controlWidth - half - 4, this::onClose);
     }
 
     @Override
@@ -103,7 +107,7 @@ public final class DungeonMapSettingsScreen extends Screen {
             var map = dungeonMap.mapForDisplay(minecraft, false, markers);
             graphics.text(font, map == null ? "Example" : "Live map", right - previewSize, top + 4, 0xFFABB6C2, false);
             int side = Math.round(previewSize * (size / (float) Settings.MAX_SIZE));
-            int previewHeight = DungeonMapHud.height(side, extraInfo);
+            int previewHeight = DungeonMapHud.height(side, draft());
             var bounds = new DungeonMapHud.Bounds(right - previewSize + (previewSize - side) / 2,
                 top + 20 + Math.max(0, (previewSize - previewHeight) / 2), side);
             DungeonMapHud.draw(graphics, bounds, draft(), map);
@@ -138,7 +142,7 @@ public final class DungeonMapSettingsScreen extends Screen {
 
     private Settings draft() {
         return new Settings(enabled, hideInBoss, markers, border, size, opacity, position, roomNames, extraInfo,
-            automaticSecretSync);
+            automaticSecretSync, config.settings().clear());
     }
 
     private void save() {
